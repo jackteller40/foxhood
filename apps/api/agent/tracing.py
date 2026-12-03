@@ -12,6 +12,7 @@ agent only (subagent internals stay hidden): answer tokens, tools starting/finis
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from collections.abc import Callable, Iterator
@@ -59,6 +60,40 @@ def content_to_text(content: Any) -> str:
     return str(content)
 
 
+# ---- redaction ----
+# Traces keep enough to debug a run (tool names, arguments, results) but never secrets or contact
+# details. Applied to every event right before it's saved, so it covers inputs, outputs and errors.
+_REDACTIONS = [
+    (re.compile(r"\b(sk-ant-[\w-]{8,}|sk-[A-Za-z0-9]{20,}|re_[A-Za-z0-9_]{16,}|gh[pousr]_[A-Za-z0-9]{20,})"), "[REDACTED_KEY]"),
+    (re.compile(r"\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}"), "[REDACTED_TOKEN]"),       # JWTs
+    (re.compile(r"(?i)\b(bearer|api[_-]?key|token|secret|password)(\s*[=:]\s*|\s+)[^\s,;\"'&]{8,}"), r"\1\2[REDACTED]"),
+    (re.compile(r"(?i)([?&](?:api_key|apikey|token|key)=)[^&\s\"']+"), r"\1[REDACTED]"),      # keys in URLs
+    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[REDACTED_EMAIL]"),
+    (re.compile(r"(?<!\d)(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?!\d)"), "[REDACTED_PHONE]"),
+    (re.compile(r"(?i)\b(account(?:\s*(?:number|no\.?|#))?|acct)(\s*[:#]?\s*)[A-Z]{0,2}\d{4,17}\b"), r"\1\2[REDACTED]"),
+]
+_SECRET_FIELDS = re.compile(r"(?i)^(api[_-]?key|apikey|secret|password|token|access_token|refresh_token|"
+                            r"authorization|email|account_number)$")
+
+
+def redact(value: Any) -> Any:
+    """Scrub secrets, emails, phone and account-style numbers from a value of any shape."""
+    if isinstance(value, str):
+        for pattern, repl in _REDACTIONS:
+            value = pattern.sub(repl, value)
+        return value
+    if isinstance(value, dict):
+        return {k: ("[REDACTED]" if isinstance(k, str) and _SECRET_FIELDS.search(k) and v else redact(v))
+                for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact(v) for v in value]
+    return value
+
+
+def redact_event(event: dict) -> dict:
+    return {**event, **{k: redact(event.get(k)) for k in ("input", "output", "error")}}
+
+
 def _preview(text: str, limit: int = PREVIEW_CHARS) -> str:
     return text if len(text) <= limit else text[:limit] + " ...[truncated]"
 
@@ -95,6 +130,13 @@ def record_event(event_type: str, name: str, *, input: Any = None, output: Any =
             handler.emit({"type": "denied", "name": name, "reason": (output or {}).get("reason")})
 
 
+def emit_live(event: dict) -> None:
+    """Send a live event (e.g. "the answer is being revised") to the active run's stream, if any."""
+    handler = _active.get()
+    if handler is not None:
+        handler.emit(event)
+
+
 class TraceHandler(BaseCallbackHandler):
     run_inline = True     # handle events in order, on the calling thread
     raise_error = False   # tracing must never break a run
@@ -105,7 +147,6 @@ class TraceHandler(BaseCallbackHandler):
         self._emit = emit
         self._last_chunk = None
         self.events: list[dict] = []               # finished events, ready for UserRepo.add_trace_events
-        self.usage: dict[str, list[int]] = {}      # model -> [input_tokens, output_tokens]
         self._parent_of: dict[str, str | None] = {}
         self._recorded: set[str] = {root_run_id}
         self._open: dict[str, dict] = {}

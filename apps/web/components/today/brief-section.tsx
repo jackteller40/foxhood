@@ -31,6 +31,7 @@ export function BriefSection({ peek }: { peek: BriefPeek | null }) {
       if (!res.ok) return setError(await errorMessage(res));
       await readEvents(res, (e) => {
         if (e.type === "token") setDraft((d) => d + e.text);
+        else if (e.type === "revise") setDraft("");
         else if (e.type === "brief") setBrief({ brief_date: e.brief_date, session: e.session, content: e.content, created_at: "" });
         else if (e.type === "error") setError(e.message);
       });

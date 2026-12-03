@@ -18,6 +18,7 @@ import pandas as pd
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
+from agent import features
 from datasources import market
 from datasources.market import ET
 from db.repo import UserRepo
@@ -100,12 +101,15 @@ def _summary(resolved: list, positions: pd.DataFrame) -> dict:
 
 
 class PortfolioChange(BaseModel):
-    """One hypothetical trade. Give exactly one of shares, amount_usd or fraction."""
+    """One hypothetical trade. Give exactly one of shares, amount_usd, fraction or target_weight_pct."""
     ticker: str
     action: str = Field(description="'buy' or 'sell'")
     shares: float | None = None
     amount_usd: float | None = Field(None, description="Dollar amount to buy or sell")
     fraction: float | None = Field(None, description="Sells only: share of the position, 0.5 = half")
+    target_weight_pct: float | None = Field(
+        None, description="Trade until this holding is this % of the portfolio (e.g. 30). The tool works out "
+                          "the exact size; use this for any 'how much to sell/buy to get to X%' question.")
 
 
 def make_local_tools(user_id: uuid.UUID) -> list:
@@ -220,14 +224,19 @@ def make_local_tools(user_id: uuid.UUID) -> list:
         """What-if for the current user's portfolio: apply hypothetical buys and sells (nothing is saved or
         traded) and compare before vs after: total value, weights, largest position, sector mix, estimated
         realized gain on sales, and the past year's return, volatility and worst drop for today's holdings,
-        the changed holdings, and SPY. Use for "what if I sold half my NVDA?", "what if I put $5k into VOO?",
-        or "what if I trimmed NVDA to 25%?" (work out the sale size from get_positions first)."""
+        the changed holdings, and SPY. Use for "what if I sold half my NVDA?" (fraction=0.5), "what if I put
+        $5k into VOO?" (amount_usd=5000), and every sizing question such as "how much NVDA do I sell to get to
+        30%?" (target_weight_pct=30: the tool solves the size; never work it out yourself). Changes apply in
+        order, so one call can trim two holdings and reinvest the cash. Sale proceeds stay in the portfolio as
+        cash; for target sales the result also gives the size if the proceeds were withdrawn instead."""
         _resolved, _errors, positions = await _portfolio()
         if positions.empty:
             return _dump({"error": "User has no holdings to simulate against."})
-        parsed = [whatif.Change(c.ticker, c.action.strip().lower(), c.shares, c.amount_usd, c.fraction) for c in changes]
+        parsed = [whatif.Change(c.ticker, c.action.strip().lower(), c.shares, c.amount_usd, c.fraction,
+                                c.target_weight_pct) for c in changes]
         try:
-            result = await asyncio.to_thread(whatif.simulate, positions, parsed, datetime.now(ET).date())
+            result = await asyncio.to_thread(whatif.simulate, positions, parsed, datetime.now(ET).date(),
+                                             features.enabled(features.WHATIF_COMPARISONS))
         except ValueError as e:
             return _dump({"error": str(e)})
         return _dump(result)

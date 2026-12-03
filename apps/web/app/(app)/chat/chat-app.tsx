@@ -113,12 +113,21 @@ export default function ChatApp({ initialThreads, initialUsage, initialQuestion 
           activity: [...(m.activity ?? []), { id: `denied-${e.name}`, label: `${label(e.name)}: blocked. ${e.reason ?? ""}`, status: "denied" }],
         }));
         break;
+      case "revise":
+        // The app's direction check caught a backwards what-if statement; the corrected answer streams next.
+        updateLast((m) => ({
+          ...m,
+          text: "",
+          activity: [...(m.activity ?? []), { id: `revise-${Date.now()}`, label: "Checked the answer against the what-if and corrected it", status: "ok" }],
+        }));
+        break;
       case "approval_required":
         setThreadId(e.thread_id);
         setPending({ runId: e.run_id, requests: e.requests });
         break;
       case "done":
         setThreadId(e.thread_id);
+        if (e.status === "ok" && e.answer) updateLast((m) => ({ ...m, text: e.answer })); // the saved final answer
         break;
       case "error":
         setError(e.message);

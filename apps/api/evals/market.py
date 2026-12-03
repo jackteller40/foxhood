@@ -12,14 +12,15 @@ TODAY = datetime.now(ET).date()
 
 # ticker: (price a year ago, last close, today's move %, name, Finnhub industry or None for ETFs)
 SPECS = {
-    "NVDA": (90.0, 140.0, -2.4, "NVIDIA Corp", "Semiconductors"),
+    "NVDA": (160.0, 140.0, -2.4, "NVIDIA Corp", "Semiconductors"),   # down on the year, like the real trace
     "AAPL": (180.0, 228.0, 0.6, "Apple Inc", "Technology"),
     "MSFT": (400.0, 430.0, 0.3, "Microsoft Corp", "Technology"),
     "AMD": (140.0, 162.0, 1.9, "Advanced Micro Devices Inc", "Semiconductors"),
+    "JNJ": (150.0, 162.0, 0.4, "Johnson & Johnson", "Pharmaceuticals"),
     "VOO": (470.0, 540.0, -0.2, "Vanguard S&P 500 ETF", None),
     "SPY": (515.0, 590.0, -0.2, "SPDR S&P 500 ETF Trust", None),
 }
-PE = {"AAPL": 35.2, "MSFT": 33.8, "NVDA": 48.5, "AMD": 41.0}
+PE = {"AAPL": 35.2, "MSFT": 33.8, "NVDA": 48.5, "AMD": 41.0, "JNJ": 15.1}
 
 
 def trading_days(start: date, end: date) -> list[date]:
@@ -75,9 +76,9 @@ class FakeFinnhub:
     def company_basic_financials(self, symbol, metric):
         if symbol not in PE:
             return {"metric": {}}
-        last = SPECS[symbol][1]
-        return {"metric": {"peTTM": PE[symbol], "beta": 1.3, "52WeekHigh": round(last * 1.08, 2),
-                           "52WeekLow": round(SPECS[symbol][0] * 0.95, 2)}}
+        # 52-week range from the same price history and quote the other tools use, so they never disagree.
+        closes = [b["close"] for b in HISTORIES[symbol][-252:]] + [self.quote(symbol)["c"]]
+        return {"metric": {"peTTM": PE[symbol], "beta": 1.3, "52WeekHigh": max(closes), "52WeekLow": min(closes)}}
 
     def symbol_lookup(self, query):
         kind = "ETP" if query in SPECS and SPECS[query][4] is None else "Common Stock"
@@ -115,3 +116,10 @@ def install() -> None:
     market.finnhub_client = lambda: fake
     news._get_client = lambda: fake
     cache.clear_cache()
+
+
+def clear_all_caches() -> None:
+    """Forget cached prices and portfolio results, so an injected fault takes effect right away."""
+    from portfolio import service
+    cache.clear_cache()
+    service._cache.clear()

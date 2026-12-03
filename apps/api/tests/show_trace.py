@@ -5,12 +5,16 @@ Costs about 1-2 cents.
     uv run python -m app.cli seed-demo smoke-test@foxhood.local --persona aggressive --replace   # once
     uv run python -m tests.show_trace
     uv run python -m tests.show_trace "your own question"
+    uv run python -m tests.show_trace --save "your own question"   # also write the trace to evals/results/
+
+The saved file holds the same redacted events that are stored in the database.
 """
 from __future__ import annotations
 
 import asyncio
 import json
 import sys
+from pathlib import Path
 
 from sqlalchemy import func, select
 
@@ -32,7 +36,8 @@ def short(value, limit: int = 700) -> str:
 
 
 async def main() -> int:
-    question = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_QUESTION
+    args = [a for a in sys.argv[1:] if a != "--save"]
+    question = args[0] if args else DEFAULT_QUESTION
     async with SessionLocal() as s:
         user = await AdminRepo(s).get_or_create_user(EMAIL)
     result = await arun_agent(user.id, question)
@@ -70,6 +75,14 @@ async def main() -> int:
             print(f"{pad}      result: {short(e['output'] if e['output'] is not None else e['error'])}")
     print(f"\nFINAL RESPONSE:\n{result.answer}\n")
     print(f"status={result.status} | {result.duration_s}s | {step} LLM calls | cost ${cost:.4f} | run_id={result.run_id}")
+    if "--save" in sys.argv:
+        out = Path(__file__).resolve().parent.parent / "evals" / "results"
+        out.mkdir(exist_ok=True)
+        path = out / f"trace-{result.run_id}.json"
+        path.write_text(json.dumps({"question": question, "run_id": result.run_id, "status": result.status,
+                                    "seconds": result.duration_s, "cost_usd": float(cost), "answer": result.answer,
+                                    "events": events}, indent=2, default=str))
+        print(f"Saved trace: {path}")
     return 0
 
 

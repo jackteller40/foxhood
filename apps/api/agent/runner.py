@@ -11,6 +11,7 @@ Pass on_event to receive live events while it runs (chunk D streams these to the
   {"type": "tool_start" | "tool_end", "id", "name", ...}
   {"type": "denied", "name", "reason"}            the policy blocked a tool call
   {"type": "approval_required", "requests"}       the run paused; resume with the decisions
+  {"type": "revise", "reason"}   (the direction check is replacing the answer; drop the streamed text)
   {"type": "done", "status", "run_id", "thread_id", "answer"}  or  {"type": "error", "message"}"""
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ from agent.prompts import build_system_prompt
 from agent.skills import catalog_text, discover_skills, make_skill_tool
 from agent.subagents.news_analyst import make_news_subagent_tool
 from agent.tools import make_local_tools, user_repo
-from agent.tracing import EventSink, TraceHandler, activate
+from agent.tracing import EventSink, TraceHandler, activate, redact_event
 from agent.write_tools import make_write_tools
 from db.models import utcnow
 from db.repo import NotFound
@@ -74,7 +75,7 @@ async def _save_run(user_id: uuid.UUID, tracer: TraceHandler, run_event: dict) -
     """Persist the run's trace and usage. Never raises: a lost trace must not lose the answer."""
     try:
         async with user_repo(user_id) as repo:
-            await repo.add_trace_events([run_event, *tracer.events])
+            await repo.add_trace_events([redact_event(e) for e in (run_event, *tracer.events)])
             for model_name, (tokens_in, tokens_out, cost) in tracer.usage.items():
                 await repo.add_usage(run_event["run_id"], model_name, tokens_in, tokens_out, cost)
     except Exception:
@@ -137,7 +138,7 @@ async def arun_agent(user_id: uuid.UUID, question: str | None = None, task: str 
                                            tool_call_id=tc["id"], name=tc["name"], status="error")
                                for tc in prior[-1].tool_calls]
                 graph_input = {"messages": [*fillers, HumanMessage(question)], "tool_rounds": 0,
-                               "tool_calls_used": 0, "gate": [], "approvals": {}}
+                               "tool_calls_used": 0, "gate": [], "approvals": {}, "checked": False}
             config = {
                 "run_id": run_uuid,                    # same id in LangSmith and trace_events
                 "run_name": run_name,

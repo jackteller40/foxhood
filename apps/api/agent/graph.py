@@ -3,7 +3,9 @@
 With a policy (main agent):
     START -> agent --(tool calls)--> gate --(any "ask")--> approval (interrupt) --> tools -> agent
                                           \\--(none)------------------------------> tools -> agent
-          agent --(final answer)--> END
+          agent --(final answer)--> check --> END
+    `check` compares the answer with this turn's what-if results (agent/direction_check.py); if a
+    direction is stated backwards it asks the model for one rewrite, which replaces the answer.
 Without a policy (subagents): agent -> tools -> agent ... -> END
 
 The LLM decides every step; the policy decides whether each requested tool may run."""
@@ -12,17 +14,18 @@ from __future__ import annotations
 import asyncio
 from typing import Annotated, TypedDict
 
-from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.types import interrupt
 
+from agent import direction_check, features
 from agent.permissions import Decision, Policy
 from agent.prompts import BUDGET_NOTE
-from agent.tracing import content_to_text, record_event
+from agent.tracing import content_to_text, emit_live, record_event
 
-MAX_TOOL_ROUNDS = 10
+MAX_TOOL_ROUNDS = 15
 
 
 class AgentState(TypedDict, total=False):
@@ -31,6 +34,7 @@ class AgentState(TypedDict, total=False):
     tool_calls_used: int
     gate: list[dict]      # policy decision for each pending tool call
     approvals: dict       # tool_call_id -> {"approved": bool, "by": str, "note": str}
+    checked: bool         # the direction check already asked for its one rewrite this turn
 
 
 def final_text(messages: list) -> str:
@@ -128,11 +132,31 @@ def build_graph(model, tools: list, system_prompt: str, max_tool_rounds: int = M
         results = await asyncio.gather(*(run_one(c) for c in last.tool_calls))
         return {"messages": list(results), "tool_rounds": state.get("tool_rounds", 0) + 1}
 
+    async def check_node(state: AgentState, config: RunnableConfig) -> dict:
+        if not features.enabled(features.DIRECTION_CHECK) or state.get("checked"):
+            return {}
+        problems = direction_check.check(state["messages"])
+        if not problems:
+            if direction_check.simulator_results(state["messages"]):
+                record_event("check", "direction_check", status="ok", output={"contradictions": []})
+            return {}
+        last = state["messages"][-1]
+        emit_live({"type": "revise", "reason": "A what-if direction was stated backwards; rewriting."})
+        fix = HumanMessage(direction_check.correction_prompt(problems))
+        rewrite = await model.ainvoke([SystemMessage(system_prompt), *state["messages"], fix], config)
+        remaining = direction_check.contradictions(content_to_text(rewrite.content),
+                                                   direction_check.simulator_results(state["messages"]))
+        record_event("check", "direction_check", status="corrected" if not remaining else "still_wrong",
+                     input={"answer_before": content_to_text(last.content)},
+                     output={"contradictions": problems, "after_rewrite": remaining})
+        # Same id: replaces the answer in the thread, so the wrong version never reaches history.
+        return {"messages": [AIMessage(content=rewrite.content, id=last.id)], "checked": True}
+
     def route(state: AgentState) -> str:
         last = state["messages"][-1]
         if getattr(last, "tool_calls", None) and state.get("tool_rounds", 0) < max_tool_rounds:
             return "next"
-        return END
+        return "check" if policy is not None else END
 
     def route_after_gate(state: AgentState) -> str:
         return "approval" if any(g["action"] == "ask" for g in state.get("gate") or []) else "tools"
@@ -144,7 +168,9 @@ def build_graph(model, tools: list, system_prompt: str, max_tool_rounds: int = M
     if policy is not None:
         g.add_node("gate", gate_node)
         g.add_node("approval", approval_node)
-        g.add_conditional_edges("agent", route, {"next": "gate", END: END})
+        g.add_node("check", check_node)
+        g.add_conditional_edges("agent", route, {"next": "gate", "check": "check"})
+        g.add_edge("check", END)
         g.add_conditional_edges("gate", route_after_gate, {"approval": "approval", "tools": "tools"})
         g.add_edge("approval", "tools")
     else:

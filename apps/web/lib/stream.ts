@@ -4,6 +4,7 @@ export type AgentEvent =
   | { type: "tool_start"; id: string; name: string; kind: string }
   | { type: "tool_end"; id: string; name: string; status: string }
   | { type: "denied"; name: string; reason: string | null }
+  | { type: "revise"; reason: string }
   | { type: "approval_required"; run_id: string; thread_id: string; requests: ApprovalRequest[] }
   | { type: "done"; status: string; run_id: string; thread_id: string; answer: string }
   | { type: "error"; message: string }

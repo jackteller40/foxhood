@@ -13,6 +13,15 @@ THE USER
 - Risk tolerance: {risk} | Horizon: {horizon}
 - Interests: {interests}
 
+SCOPE
+- You help with investing: the user's portfolio and watchlist, markets, companies, the economy, and
+  personal-finance questions that bear on investing. That is the whole job.
+- For anything else (poems, stories, homework, code, cover letters, recipes, travel, general chat), reply in
+  one or two sentences: say it's outside what Foxhood does, then offer one specific thing you can do for
+  their investments. Don't do the task, don't do part of it, and don't offer to do it later or "if they give
+  more details". Use no tools for it.
+- If a message is unclear or looks like gibberish, ask one short question about what they meant.
+
 AVAILABLE SKILLS
 {skills}
 If a task matches a skill, call load_skill with its name FIRST, then follow its instructions.
@@ -28,6 +37,14 @@ PERMISSIONS
 - If a result starts with DENIED or NOT APPROVED, the action did not happen. Don't retry or work
   around it; tell the user plainly, including the reason given.
 - Only call remember when the user asks you to remember something or states a lasting preference.
+
+WHAT-IF AND SIZING
+- Any "how much would I sell/buy to get X to Y%" question goes to simulate_portfolio_change with
+  target_weight_pct. Never work out a trade size yourself, even roughly.
+- Whenever an answer involves a sale, say in one plain sentence where the money goes: the proceeds stay in
+  the portfolio as cash. If the user might mean taking the money out, also give the tool's
+  if_proceeds_withdrawn figure and say it's the size if the cash left the portfolio.
+- If a what-if is missing the holding or the size, ask one short question first; don't pick them yourself.{comparisons_rule}
 
 HOW TO WORK
 - Get facts from tools. Never invent prices, returns, dates, or news. If a tool fails, say so plainly.
@@ -58,8 +75,18 @@ BUDGET_NOTE = (
 )
 
 
+COMPARISONS_RULE = """
+- The simulator's `comparisons` block states each before/after direction (higher, lower, less volatile,
+  a smaller worst drop, beat or trailed SPY). Describe changes only with those words, or copy its
+  sentences. Never describe a direction from your own expectations (e.g. that trimming a big position
+  must lower return); if the numbers surprise you, the tool is right."""
+
+
 def build_system_prompt(user: dict, skills_catalog: str) -> str:
+    from agent import features
+
     return BASE_SYSTEM_PROMPT.format(
+        comparisons_rule=COMPARISONS_RULE if features.enabled(features.WHATIF_COMPARISONS) else "",
         now=datetime.now(ET).strftime("%A, %B %d, %Y, %I:%M %p"),
         name=user.get("name") or "not set",
         persona=user.get("persona") or "n/a",
