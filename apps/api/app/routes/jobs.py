@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 
 from app.settings import settings
 from jobs.alerts import run_alerts
+from jobs.broker_sync import run_broker_sync
 from jobs.morning_briefs import run_morning_briefs
 from jobs.record import recorded
 
@@ -36,3 +37,8 @@ async def morning_briefs(options: Annotated[dict, Depends(job_options)]) -> dict
 @router.post("/alerts")
 async def alerts() -> dict:
     return await recorded("alerts", run_alerts)
+
+
+@router.post("/broker-sync")
+async def broker_sync() -> dict:
+    return await recorded("broker-sync", run_broker_sync)

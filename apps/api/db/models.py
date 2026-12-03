@@ -65,7 +65,19 @@ class Holding(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
     payload_enc: Mapped[str] = mapped_column(Text)   # {ticker, purchase_date, shares | amount}
-    source: Mapped[str] = mapped_column(String(16), default="manual")   # manual | csv | agent | seed
+    source: Mapped[str] = mapped_column(String(16), default="manual")   # manual | csv | agent | seed | broker
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class BrokerageLink(Base):
+    """A user's SnapTrade link: one SnapTrade user per Foxhood user, created on their first connect.
+    The SnapTrade user id is random (never the email). Its secret and the last sync's details are encrypted."""
+    __tablename__ = "brokerage_links"
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    snaptrade_user_id: Mapped[str] = mapped_column(String(64), unique=True)
+    secret_enc: Mapped[str] = mapped_column(Text)
+    state_enc: Mapped[str | None] = mapped_column(Text)     # {date_overrides, needs_date, skipped, accounts}
+    last_synced_at: Mapped[datetime | None] = mapped_column(TS)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 

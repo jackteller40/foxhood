@@ -21,6 +21,7 @@ from db.crypto import field_aad, get_cipher
 from db.models import (
     Alert,
     Brief,
+    BrokerageLink,
     ChatThread,
     Holding,
     Invite,
@@ -35,7 +36,7 @@ from db.models import (
 
 RISK_LEVELS = {"low", "medium", "high"}
 MEMORY_KINDS = {"preference", "fact", "brief_takeaway"}
-HOLDING_SOURCES = {"manual", "csv", "agent", "seed"}
+HOLDING_SOURCES = {"manual", "csv", "agent", "seed", "broker"}
 TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")
 DEFAULT_PROFILE: dict[str, Any] = {"name": None, "persona": None, "risk_tolerance": "medium",
                                    "horizon": None, "interests": []}
@@ -281,6 +282,54 @@ class UserRepo:
 
     async def delete_holding(self, holding_id: uuid.UUID) -> None:
         await self.s.delete(await self._get_owned(Holding, holding_id))
+        await self.s.commit()
+
+    async def replace_broker_holdings(self, lots: list[dict]) -> int:
+        """Swap in a fresh set of brokerage-synced lots ({ticker, purchase_date, shares}), all at once.
+        Holdings from any other source are never touched."""
+        await self.s.execute(delete(Holding).where(Holding.user_id == self.user_id, Holding.source == "broker"))
+        for lot in lots:
+            hid = uuid.uuid4()
+            payload = {"ticker": normalize_ticker(lot["ticker"]), "purchase_date": str(lot["purchase_date"]),
+                       "shares": float(lot["shares"]), "amount": None}
+            self.s.add(Holding(id=hid, user_id=self.user_id, source="broker",
+                               payload_enc=self._enc("holdings", "payload", hid, payload)))
+        await self.s.commit()
+        return len(lots)
+
+    # ---- brokerage link (SnapTrade) ----
+    async def get_brokerage_link(self) -> dict | None:
+        """{snaptrade_user_id, secret, state, last_synced_at}, or None if this user never connected."""
+        row = await self.s.get(BrokerageLink, self.user_id)
+        if row is None:
+            return None
+        return {"snaptrade_user_id": row.snaptrade_user_id,
+                "secret": self._cipher.decrypt_json(row.secret_enc, field_aad("brokerage_links", "secret",
+                                                                              self.user_id, self.user_id)),
+                "state": self._cipher.decrypt_json(row.state_enc, field_aad("brokerage_links", "state", self.user_id,
+                                                                            self.user_id)) if row.state_enc else {},
+                "last_synced_at": row.last_synced_at}
+
+    async def create_brokerage_link(self, snaptrade_user_id: str, secret: str) -> None:
+        self.s.add(BrokerageLink(user_id=self.user_id, snaptrade_user_id=snaptrade_user_id,
+                                 secret_enc=self._cipher.encrypt_json(secret, field_aad(
+                                     "brokerage_links", "secret", self.user_id, self.user_id))))
+        await self.s.commit()
+
+    async def save_brokerage_state(self, state: dict, synced: bool = False) -> None:
+        row = await self.s.get(BrokerageLink, self.user_id)
+        if row is None:
+            raise NotFound("brokerage_links")
+        row.state_enc = self._cipher.encrypt_json(state, field_aad("brokerage_links", "state", self.user_id,
+                                                                   self.user_id))
+        if synced:
+            row.last_synced_at = utcnow()
+        await self.s.commit()
+
+    async def delete_brokerage_link(self) -> None:
+        """Forget the link and every synced holding (the SnapTrade user is deleted by the caller)."""
+        await self.s.execute(delete(Holding).where(Holding.user_id == self.user_id, Holding.source == "broker"))
+        await self.s.execute(delete(BrokerageLink).where(BrokerageLink.user_id == self.user_id))
         await self.s.commit()
 
     # ---- watchlist ----
@@ -577,6 +626,7 @@ class UserRepo:
             "chat_threads": [asdict(t) for t in await self.list_threads(task=None, include_archived=True,
                                                                          limit=10_000)],
             "settings": await self.get_settings(),
+            "brokerage": _link_export(await self.get_brokerage_link()),
             "alerts": [asdict(self._alert(r)) for r in (await self.s.execute(
                 select(Alert).where(Alert.user_id == self.user_id).order_by(Alert.created_at))).scalars().all()],
         })
@@ -585,6 +635,14 @@ class UserRepo:
         """Deletes the user; ON DELETE CASCADE removes every row they own, traces and usage included."""
         await self.s.execute(delete(User).where(User.id == self.user_id))
         await self.s.commit()
+
+
+def _link_export(link: dict | None) -> dict | None:
+    """The SnapTrade link without its secret (the secret only unlocks SnapTrade; it isn't about the user)."""
+    if link is None:
+        return None
+    return {"snaptrade_user_id": link["snaptrade_user_id"], "last_synced_at": link["last_synced_at"],
+            "state": link["state"]}
 
 
 class AdminRepo:
@@ -647,6 +705,12 @@ class AdminRepo:
         """Users whose invite is still active (revoked friends get no scheduled work)."""
         q = (select(User.id).join(Invite, Invite.email == User.email)
              .where(Invite.revoked_at.is_(None)).order_by(User.created_at))
+        return list((await self.s.execute(q)).scalars().all())
+
+    async def linked_user_ids(self) -> list[uuid.UUID]:
+        """Active users with a brokerage link, for the nightly sync."""
+        q = (select(BrokerageLink.user_id).join(User, User.id == BrokerageLink.user_id)
+             .join(Invite, Invite.email == User.email).where(Invite.revoked_at.is_(None)))
         return list((await self.s.execute(q)).scalars().all())
 
     # ---- admin page: metadata only, never decrypted user content ----

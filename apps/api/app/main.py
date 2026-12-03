@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy import text
 
-from app.routes import admin, agent, internal, jobs, portfolio, user_data
+from app.routes import admin, agent, brokerage, internal, jobs, portfolio, user_data
 from datasources.clients import DataProviderError
 from db.crypto import DecryptionError
 from db.repo import NotFound
@@ -27,6 +27,7 @@ app.include_router(jobs.router)
 app.include_router(admin.router)
 app.include_router(agent.router)
 app.include_router(portfolio.router)
+app.include_router(brokerage.router)
 
 
 @app.exception_handler(NotFound)

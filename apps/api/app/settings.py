@@ -18,6 +18,8 @@ class ApiSettings:
     resend_api_key: str            # empty: no email is sent (briefs and alerts still appear in the app)
     email_from: str
     app_url: str                   # links in emails point here
+    snaptrade_client_id: str       # both empty: brokerage connections are switched off
+    snaptrade_consumer_key: str
 
 
 def _async_url(url: str) -> str:
@@ -40,6 +42,8 @@ def _load() -> ApiSettings:
         resend_api_key=os.getenv("RESEND_API_KEY", ""),
         email_from=os.getenv("EMAIL_FROM", "Foxhood <brief@foxhood.app>"),
         app_url=os.getenv("APP_URL", "http://localhost:3000").rstrip("/"),
+        snaptrade_client_id=os.getenv("SNAPTRADE_CLIENT_ID", ""),
+        snaptrade_consumer_key=os.getenv("SNAPTRADE_CONSUMER_KEY", ""),
     )
 
 

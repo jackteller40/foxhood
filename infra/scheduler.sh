@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create (or update) the two Cloud Scheduler jobs that call the API's /jobs endpoints.
+# Create (or update) the Cloud Scheduler jobs that call the API's /jobs endpoints.
 # Times are US Eastern, daylight saving handled by Scheduler. Run from the repo root:  bash infra/scheduler.sh
 set -euo pipefail
 
@@ -24,5 +24,8 @@ echo "Scheduler jobs for $API_URL"
 job foxhood-morning-briefs "30 8 * * 1-5" /jobs/briefs 1800s "Write every user's pre-market brief"
 # Weekdays every 30 minutes, 9:00 a.m. to 4:30 p.m. (covers the whole session; no AI, so it's free).
 job foxhood-alerts "*/30 9-16 * * 1-5" /jobs/alerts 600s "Check big moves, earnings tomorrow and position limits"
+# Weekdays 7:10 a.m., before the briefs: re-read connected brokerages (SnapTrade refreshes daily).
+# Does nothing until the SnapTrade keys are set.
+job foxhood-broker-sync "10 7 * * 1-5" /jobs/broker-sync 900s "Re-sync connected brokerage accounts"
 unset JOB_KEY
 echo "Done. Try one now:  gcloud scheduler jobs run foxhood-alerts --location $REGION"

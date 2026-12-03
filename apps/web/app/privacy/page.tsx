@@ -4,7 +4,7 @@ import { Wordmark } from "@/components/fox-mark";
 
 export const metadata: Metadata = { title: "Privacy - Foxhood" };
 
-const UPDATED = "November 18, 2026";
+const UPDATED = "December 2, 2026";
 const CONTACT = "tellerjack40@gmail.com";
 
 function H({ children }: { children: React.ReactNode }) {
@@ -29,6 +29,10 @@ export default function PrivacyPage() {
           <li>What you enter: your profile (name, risk tolerance, time horizon, investing style, interests), holdings, watchlist and saved notes.</li>
           <li>What Foxhood writes for you: chat conversations, briefs and alerts.</li>
           <li>Usage records: how much AI each request used and what it cost, to enforce daily limits.</li>
+          <li>
+            Only if you connect a brokerage: the positions it reports (saved as holdings), your account names, and the key
+            that lets Foxhood read them through SnapTrade.
+          </li>
         </ul>
         <p>
           Your profile, holdings, watchlist, notes, conversations, briefs and alerts are encrypted before they reach the database,
@@ -50,6 +54,13 @@ export default function PrivacyPage() {
             ticker symbols and dates only, never who you are or what you own.
           </li>
           <li>
+            <strong className="font-semibold">SnapTrade</strong>, only if you connect a brokerage. You sign in to your brokerage on
+            SnapTrade&apos;s screen, so Foxhood never sees your brokerage password. Foxhood registers you with SnapTrade under a random
+            ID, not your name or email, and asks for read-only access: Foxhood can see your positions and buy and sell history, but
+            can&apos;t trade or move money. SnapTrade receives whatever your brokerage shares with it, such as account numbers and
+            balances, under SnapTrade&apos;s own privacy policy.
+          </li>
+          <li>
             <strong className="font-semibold">Resend</strong> sends brief and alert emails if you have them turned on. It receives your email address and
             the email&apos;s contents.
           </li>
@@ -59,6 +70,10 @@ export default function PrivacyPage() {
         <ul>
           <li>Turn brief and alert emails on or off in Settings.</li>
           <li>Download everything Foxhood stores about you, as one file, from Settings.</li>
+          <li>
+            Connect or disconnect brokerages in Settings. Disconnecting removes the connection at SnapTrade and every holding it
+            synced. Deleting your Foxhood account deletes your SnapTrade user too.
+          </li>
           <li>
             Delete your account from Settings. It erases your data immediately. Backup copies kept for recovering from accidents
             expire on their own within 30 days.

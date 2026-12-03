@@ -38,9 +38,15 @@ function Lot({ lot }: { lot: Holding }) {
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
       <span>
         {what}, bought {fmtDate(lot.purchase_date)}
-        {lot.source !== "manual" && <span className="text-ink-muted"> (added {lot.source === "csv" ? "by import" : "in chat"})</span>}
+        {lot.source === "broker" ? (
+          <span className="text-ink-muted"> (synced from your brokerage)</span>
+        ) : lot.source !== "manual" && (
+          <span className="text-ink-muted"> (added {lot.source === "csv" ? "by import" : "in chat"})</span>
+        )}
       </span>
-      {error ? (
+      {lot.source === "broker" ? (
+        <a href="/settings#s-brokerage" className="text-sm text-ink-muted hover:text-fox">Manage in Settings</a>
+      ) : error ? (
         <span role="alert" className="text-sm text-fox">{error}</span>
       ) : confirming ? (
         <span className="flex items-center gap-3 text-sm">

@@ -19,6 +19,8 @@ os.environ["FOXHOOD_DATA_KEYS"] = "v1:" + base64.b64encode(b"\x07" * 32).decode(
 os.environ["DATABASE_URL"] = TEST_DB_URL
 os.environ["DB_NULLPOOL"] = "1"
 os.environ["LANGSMITH_TRACING"] = "false"   # tests never send traces to LangSmith
+os.environ["SNAPTRADE_CLIENT_ID"] = ""       # tests never reach SnapTrade, even with real keys in .env
+os.environ["SNAPTRADE_CONSUMER_KEY"] = ""
 
 API_ROOT = Path(__file__).resolve().parent.parent
 
@@ -74,8 +76,6 @@ def invited_user(session):
         return bearer(make_token(email, sub, name=name)), email, sub
 
     return _make
-
-
 
 @pytest.fixture(autouse=True)
 def fake_market(monkeypatch, test_database):

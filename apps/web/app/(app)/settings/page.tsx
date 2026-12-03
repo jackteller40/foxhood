@@ -1,4 +1,5 @@
 import { Automation } from "@/components/settings/automation";
+import { Brokerage, type BrokerageState } from "@/components/settings/brokerage";
 import { DeleteAccount } from "@/components/settings/delete-account";
 import { type Note, Notes } from "@/components/settings/notes";
 import { type Profile, ProfileForm } from "@/components/settings/profile-form";
@@ -24,12 +25,14 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-export default async function SettingsPage() {
-  const [profile, notes, usage, prefs] = await Promise.all([
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ brokerage?: string }> }) {
+  const [profile, notes, usage, prefs, brokerage, params] = await Promise.all([
     get<Profile>("/me/profile"),
     get<Note[]>("/memories"),
     get<{ spent_usd: number; cap_usd: number }>("/usage/today"),
     get<Settings>("/me/settings"),
+    get<BrokerageState>("/brokerage"),
+    searchParams,
   ]);
 
   return (
@@ -47,6 +50,13 @@ export default async function SettingsPage() {
               <Automation initial={prefs} email={profile.email} />
             </Section>
           )}
+          <Section id="s-brokerage" title="Brokerage accounts">
+            {brokerage ? (
+              <Brokerage initial={brokerage} justConnected={params.brokerage === "connected"} />
+            ) : (
+              <p role="alert" className="text-fox">Couldn&apos;t load your brokerage connections. Reload to try again.</p>
+            )}
+          </Section>
           <Section id="s-notes" title="What Foxhood remembers">
             <Notes notes={notes ?? []} />
           </Section>

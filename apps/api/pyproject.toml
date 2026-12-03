@@ -24,6 +24,7 @@ dependencies = [
     "python-dotenv>=1.0",
     "pyyaml>=6.0",
     "requests>=2.32",
+    "snaptrade-python-sdk>=13.4,<14",
     "sqlalchemy[asyncio]>=2.0",
     "tzdata>=2024.1",
     "uvicorn[standard]>=0.54.0",

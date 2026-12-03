@@ -23,7 +23,9 @@ fi
 API_SECRETS="ANTHROPIC_API_KEY=anthropic-api-key:latest,FRED_API_KEY=fred-api-key:latest,\
 FINNHUB_API_KEY=finnhub-api-key:latest,TIINGO_API_KEY=tiingo-api-key:latest,RESEND_API_KEY=resend-api-key:latest,\
 DATABASE_URL=database-url:latest,FOXHOOD_DATA_KEYS=foxhood-data-keys:latest,API_JWT_SECRET=api-jwt-secret:latest,\
-JOBS_SECRET=jobs-secret:latest"
+JOBS_SECRET=jobs-secret:latest,\
+SNAPTRADE_CLIENT_ID=snaptrade-client-id:latest,SNAPTRADE_CONSUMER_KEY=snaptrade-consumer-key:latest"
+# (The two SnapTrade secrets come from infra/snaptrade-secrets.sh, which must run before the first deploy.)
 
 echo "== Migrating the database =="
 gcloud run jobs deploy foxhood-migrate --image "$REPO/api:$TAG" --region "$REGION" --quiet \

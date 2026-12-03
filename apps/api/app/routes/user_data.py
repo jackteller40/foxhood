@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from agent.checkpoint import purge_user_checkpoints
 from app.deps import CurrentUserDep, RepoDep
+from app.routes.brokerage import forget_link
 from app.schemas import (
     AlertOut,
     DeleteAccountIn,
@@ -74,6 +75,7 @@ async def export_my_data(repo: RepoDep) -> JSONResponse:
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_my_account(body: DeleteAccountIn, repo: RepoDep) -> None:
     user_id = repo.user_id
+    await forget_link(repo)                   # deletes the SnapTrade user too, so no connection outlives us
     await repo.delete_account()               # cascades to every table we own
     await purge_user_checkpoints(user_id)     # LangGraph's tables have no foreign key to users
 
