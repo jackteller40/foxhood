@@ -62,10 +62,11 @@ class PlaidClient:
         self._api = plaid_api.PlaidApi(plaid.ApiClient(config))
 
     def _call(self, what: str, fn, request) -> dict:
+        """`request` may be a zero-argument function that builds it, so SDK validation errors are caught too."""
         import plaid
 
         try:
-            return _plain(fn(request).to_dict())
+            return _plain(fn(request() if callable(request) else request).to_dict())
         except plaid.ApiException as e:
             try:
                 body = json.loads(e.body or "{}")
@@ -77,15 +78,15 @@ class PlaidClient:
                 raise PlaidError("Your bank needs you to sign in again.", code) from e
             message = body.get("display_message") or f"Plaid couldn't {what} ({code or f'HTTP {e.status}'})."
             raise PlaidError(message, code) from e
-        except Exception as e:                                   # network errors, timeouts
-            log.warning("Plaid %s failed: %s", what, type(e).__name__)
+        except Exception as e:                                   # network errors, timeouts, SDK validation
+            log.warning("Plaid %s failed: %s: %s", what, type(e).__name__, e)
             raise PlaidError(f"Couldn't reach Plaid to {what}.") from e
 
     def link_token(self, client_user_id: str, redirect_uri: str | None, access_token: str | None = None) -> str:
         from plaid.model.country_code import CountryCode
         from plaid.model.link_token_create_request import LinkTokenCreateRequest
-        from plaid.model.link_token_create_request_transactions import LinkTokenCreateRequestTransactions
         from plaid.model.link_token_create_request_user import LinkTokenCreateRequestUser
+        from plaid.model.link_token_transactions import LinkTokenTransactions
         from plaid.model.products import Products
 
         args: dict[str, Any] = {"user": LinkTokenCreateRequestUser(client_user_id=client_user_id),
@@ -97,8 +98,8 @@ class PlaidClient:
         else:
             args["products"] = [Products("transactions")]
             args["optional_products"] = [Products("liabilities")]     # cards get rates; banks still connect
-            args["transactions"] = LinkTokenCreateRequestTransactions(days_requested=730)
-        body = self._call("start the connection", self._api.link_token_create, LinkTokenCreateRequest(**args))
+            args["transactions"] = LinkTokenTransactions(days_requested=730)
+        body = self._call("start the connection", self._api.link_token_create, lambda: LinkTokenCreateRequest(**args))
         return body["link_token"]
 
     def exchange(self, public_token: str) -> dict:

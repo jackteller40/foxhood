@@ -243,3 +243,50 @@ def test_money_tools_are_allowed_and_prompted():
     profile = {"name": "Jack"}
     assert "get_cash_and_debt" in build_system_prompt(profile, "", money=True)
     assert "get_cash_and_debt" not in build_system_prompt(profile, "")
+
+
+def test_real_client_builds_valid_requests():
+    """The fake above can't catch SDK mistakes (a wrong model name once made Connect a bare 500), so build every
+    request with the real plaid-python models and stop just short of the network."""
+    from datasources.plaid_client import PlaidClient
+
+    c = PlaidClient("id", "secret", "sandbox")
+    seen = {}
+
+    class Resp:
+        def __init__(self, d):
+            self.d = d
+
+        def to_dict(self):
+            return self.d
+
+    def fake(name, resp):
+        def call(req):
+            seen[name] = req.to_dict()
+            return Resp(resp)
+        setattr(c._api, name, call)
+
+    fake("link_token_create", {"link_token": "link-1"})
+    fake("item_public_token_exchange", {"access_token": "a", "item_id": "i"})
+    fake("item_get", {"item": {"item_id": "i"}})
+    fake("accounts_get", {"accounts": []})
+    fake("liabilities_get", {"liabilities": {}})
+    fake("transactions_sync", {"added": [], "modified": [], "removed": [], "next_cursor": "c", "has_more": False})
+    fake("item_remove", {})
+
+    assert c.link_token("u", "https://foxhood.app/plaid-oauth") == "link-1"
+    new = seen["link_token_create"]
+    assert new["products"] == ["transactions"] and new["optional_products"] == ["liabilities"]
+    assert new["transactions"] == {"days_requested": 730}
+    c.link_token("u", None, access_token="access-x")
+    assert seen["link_token_create"]["access_token"] == "access-x" and "products" not in seen["link_token_create"]
+    c.exchange("p"), c.item("a"), c.accounts("a"), c.liabilities("a"), c.transactions_sync("a", "c0"), c.remove("a")
+    assert len(seen) == 7
+
+
+def test_sdk_errors_become_plaid_errors():
+    from datasources.plaid_client import PlaidClient
+
+    c = PlaidClient("id", "secret", "sandbox")
+    with pytest.raises(PlaidError):
+        c._call("start the connection", lambda r: r, lambda: (_ for _ in ()).throw(TypeError("bad field")))
