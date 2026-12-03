@@ -13,6 +13,8 @@ const ALLOWED_PATHS = [
   "chat", "threads", "threads/*", "threads/*/approve",
   "briefs", "briefs/today", "usage/today",
   "brokerage", "brokerage/connect", "brokerage/sync", "brokerage/dates", "brokerage/connections/*",
+  "money/status", "money/link-token", "money/items", "money/items/*", "money/items/*/repaired", "money/sync",
+  "money/overview", "money/transactions",
   "admin/overview", "admin/runs", "admin/jobs", "admin/invites", "admin/invites/revoke",
 ];
 const ALLOWED = new RegExp(`^(${ALLOWED_PATHS.map((p) => p.replaceAll("*", "[^/]+")).join("|")})$`);

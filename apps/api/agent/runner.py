@@ -30,6 +30,7 @@ from agent.checkpoint import delete_thread_checkpoints, open_checkpointer
 from agent.graph import build_graph, final_text
 from agent.mcp_client import get_mcp_client
 from agent.models import make_model
+from agent.money_tools import make_money_tools
 from agent.permissions import Policy
 from agent.prompts import build_system_prompt
 from agent.skills import catalog_text, discover_skills, make_skill_tool
@@ -38,7 +39,7 @@ from agent.tools import make_local_tools, user_repo
 from agent.tracing import EventSink, TraceHandler, activate, redact_event
 from agent.write_tools import make_write_tools
 from db.models import utcnow
-from db.repo import NotFound
+from db.repo import AdminRepo, NotFound
 
 log = logging.getLogger(__name__)
 
@@ -98,6 +99,7 @@ async def arun_agent(user_id: uuid.UUID, question: str | None = None, task: str 
     async with user_repo(user_id) as repo:
         profile = await repo.get_profile()                  # NotFound if the user doesn't exist
         await repo.touch_thread(thread_id, task, question)  # NotFound if it's someone else's thread
+        owner = await AdminRepo(repo.s).is_admin(user_id)   # banking tools are the owner's alone
 
     run_uuid = uuid.uuid4()
     run_id = str(run_uuid)
@@ -118,12 +120,13 @@ async def arun_agent(user_id: uuid.UUID, question: str | None = None, task: str 
             tools = [
                 *make_local_tools(user_id),
                 *make_write_tools(user_id),
+                *(make_money_tools(user_id) if owner else []),
                 *mcp_tools,
                 make_skill_tool(skills),
                 make_news_subagent_tool(),
             ]
             policy = Policy.load(unattended=task.startswith("brief"))
-            graph = build_graph(model or make_model(), tools, build_system_prompt(profile, catalog_text(skills)),
+            graph = build_graph(model or make_model(), tools, build_system_prompt(profile, catalog_text(skills), money=owner),
                                 policy=policy, checkpointer=checkpointer)
             if resume is not None:
                 graph_input = Command(resume=resume)

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AccountMenu, DesktopNav, MobileNav } from "@/components/app-nav";
 import { Wordmark } from "@/components/fox-mark";
+import { apiFetch } from "@/lib/api";
 import { signOutAction } from "./actions";
 
 function initialsOf(name: string) {
@@ -15,6 +16,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const session = await auth();
   if (!session?.user) redirect("/");
   const name = session.user.name ?? session.user.email ?? "Account";
+  const isAdmin = await apiFetch("/me")
+    .then(async (r) => (r.ok ? Boolean(((await r.json()) as { is_admin?: boolean }).is_admin) : false))
+    .catch(() => false);
 
   return (
     <div className="flex h-dvh flex-col bg-paper text-ink">
@@ -24,13 +28,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <Link href="/dashboard" aria-label="Foxhood, today">
               <Wordmark size={26} />
             </Link>
-            <DesktopNav />
+            <DesktopNav isAdmin={isAdmin} />
           </div>
           <AccountMenu name={name} initials={initialsOf(name)} signOutAction={signOutAction} />
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
-      <MobileNav />
+      <MobileNav isAdmin={isAdmin} />
     </div>
   );
 }

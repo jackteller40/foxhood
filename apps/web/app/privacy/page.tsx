@@ -4,7 +4,7 @@ import { Wordmark } from "@/components/fox-mark";
 
 export const metadata: Metadata = { title: "Privacy - Foxhood" };
 
-const UPDATED = "December 2, 2026";
+const UPDATED = "December 3, 2026";
 const CONTACT = "tellerjack40@gmail.com";
 
 function H({ children }: { children: React.ReactNode }) {
@@ -59,6 +59,11 @@ export default function PrivacyPage() {
             ID, not your name or email, and asks for read-only access: Foxhood can see your positions and buy and sell history, but
             can&apos;t trade or move money. SnapTrade receives whatever your brokerage shares with it, such as account numbers and
             balances, under SnapTrade&apos;s own privacy policy.
+          </li>
+          <li>
+            <strong className="font-semibold">Plaid</strong> connects bank and credit card accounts, and only for the person who runs
+            Foxhood, on his own account. It isn&apos;t offered to anyone else, so Foxhood never sees your bank accounts,
+            cards or spending.
           </li>
           <li>
             <strong className="font-semibold">Resend</strong> sends brief and alert emails if you have them turned on. It receives your email address and

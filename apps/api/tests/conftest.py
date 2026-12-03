@@ -21,6 +21,8 @@ os.environ["DB_NULLPOOL"] = "1"
 os.environ["LANGSMITH_TRACING"] = "false"   # tests never send traces to LangSmith
 os.environ["SNAPTRADE_CLIENT_ID"] = ""       # tests never reach SnapTrade, even with real keys in .env
 os.environ["SNAPTRADE_CONSUMER_KEY"] = ""
+os.environ["PLAID_CLIENT_ID"] = ""            # nor Plaid
+os.environ["PLAID_SECRET"] = ""
 
 API_ROOT = Path(__file__).resolve().parent.parent
 

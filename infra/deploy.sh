@@ -24,8 +24,10 @@ API_SECRETS="ANTHROPIC_API_KEY=anthropic-api-key:latest,FRED_API_KEY=fred-api-ke
 FINNHUB_API_KEY=finnhub-api-key:latest,TIINGO_API_KEY=tiingo-api-key:latest,RESEND_API_KEY=resend-api-key:latest,\
 DATABASE_URL=database-url:latest,FOXHOOD_DATA_KEYS=foxhood-data-keys:latest,API_JWT_SECRET=api-jwt-secret:latest,\
 JOBS_SECRET=jobs-secret:latest,\
-SNAPTRADE_CLIENT_ID=snaptrade-client-id:latest,SNAPTRADE_CONSUMER_KEY=snaptrade-consumer-key:latest"
-# (The two SnapTrade secrets come from infra/snaptrade-secrets.sh, which must run before the first deploy.)
+SNAPTRADE_CLIENT_ID=snaptrade-client-id:latest,SNAPTRADE_CONSUMER_KEY=snaptrade-consumer-key:latest,\
+PLAID_CLIENT_ID=plaid-client-id:latest,PLAID_SECRET=plaid-secret:latest"
+# (The SnapTrade and Plaid secrets come from infra/snaptrade-secrets.sh and infra/plaid-secrets.sh, which must
+#  run before the first deploy that lists them.)
 
 echo "== Migrating the database =="
 gcloud run jobs deploy foxhood-migrate --image "$REPO/api:$TAG" --region "$REGION" --quiet \
@@ -36,7 +38,7 @@ gcloud run jobs execute foxhood-migrate --region "$REGION" --wait
 echo "== Deploying the API =="
 gcloud run deploy foxhood-api --image "$REPO/api:$TAG" --region "$REGION" --quiet \
   --service-account "foxhood-api@$PROJECT.iam.gserviceaccount.com" \
-  --set-secrets "$API_SECRETS" --set-env-vars "^|^APP_URL=$SITE_URL|EMAIL_FROM=Foxhood <brief@foxhood.app>" \
+  --set-secrets "$API_SECRETS" --set-env-vars "^|^APP_URL=$SITE_URL|EMAIL_FROM=Foxhood <brief@foxhood.app>|PLAID_ENV=production|PLAID_REDIRECT_URI=$SITE_URL/plaid-oauth" \
   --allow-unauthenticated --memory 1Gi --cpu 1 --concurrency 20 \
   --min-instances 0 --max-instances 3 --timeout 900
 API_URL="$(gcloud run services describe foxhood-api --region "$REGION" --format='value(status.url)')"

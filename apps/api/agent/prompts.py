@@ -21,7 +21,7 @@ SCOPE
   their investments. Don't do the task, don't do part of it, and don't offer to do it later or "if they give
   more details". Use no tools for it.
 - If a message is unclear or looks like gibberish, ask one short question about what they meant.
-
+{money_rule}
 AVAILABLE SKILLS
 {skills}
 If a task matches a skill, call load_skill with its name FIRST, then follow its instructions.
@@ -82,10 +82,23 @@ COMPARISONS_RULE = """
   must lower return); if the numbers surprise you, the tool is right."""
 
 
-def build_system_prompt(user: dict, skills_catalog: str) -> str:
+MONEY_RULE = """
+YOUR OWN MONEY (bank and card accounts)
+- This user's checking, savings, credit cards and spending are connected. get_cash_and_debt, get_spending and
+  search_transactions cover them; these count as in scope.
+- Quote the totals the tools return. Never add up transactions, and say which dates a total covers
+  (this month is only partly over).
+- Before suggesting they invest new money, check cash and card debt: carrying a balance on a high-APR card
+  usually costs more than the market is likely to earn, so say so.
+- If a tool says an institution needs attention, mention that its numbers may be out of date.
+"""
+
+
+def build_system_prompt(user: dict, skills_catalog: str, money: bool = False) -> str:
     from agent import features
 
     return BASE_SYSTEM_PROMPT.format(
+        money_rule=MONEY_RULE if money else "",
         comparisons_rule=COMPARISONS_RULE if features.enabled(features.WHATIF_COMPARISONS) else "",
         now=datetime.now(ET).strftime("%A, %B %d, %Y, %I:%M %p"),
         name=user.get("name") or "not set",

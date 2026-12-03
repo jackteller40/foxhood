@@ -1,9 +1,11 @@
 import { Automation } from "@/components/settings/automation";
+import { Banks } from "@/components/money/banks";
 import { Brokerage, type BrokerageState } from "@/components/settings/brokerage";
 import { DeleteAccount } from "@/components/settings/delete-account";
 import { type Note, Notes } from "@/components/settings/notes";
 import { type Profile, ProfileForm } from "@/components/settings/profile-form";
 import { apiFetch } from "@/lib/api";
+import type { MoneyStatus } from "@/lib/money";
 import type { Settings } from "@/lib/today";
 import { signOutAction } from "../actions";
 
@@ -26,12 +28,13 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ brokerage?: string }> }) {
-  const [profile, notes, usage, prefs, brokerage, params] = await Promise.all([
+  const [profile, notes, usage, prefs, brokerage, banks, params] = await Promise.all([
     get<Profile>("/me/profile"),
     get<Note[]>("/memories"),
     get<{ spent_usd: number; cap_usd: number }>("/usage/today"),
     get<Settings>("/me/settings"),
     get<BrokerageState>("/brokerage"),
+    get<MoneyStatus>("/money/status"),          // 403 for everyone but the owner, so the section stays hidden
     searchParams,
   ]);
 
@@ -57,6 +60,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <p role="alert" className="text-fox">Couldn&apos;t load your brokerage connections. Reload to try again.</p>
             )}
           </Section>
+          {banks && (
+            <Section id="s-banks" title="Bank and card accounts">
+              <Banks initial={banks} />
+            </Section>
+          )}
           <Section id="s-notes" title="What Foxhood remembers">
             <Notes notes={notes ?? []} />
           </Section>

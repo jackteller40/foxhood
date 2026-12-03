@@ -23,10 +23,12 @@ from db.models import (
     Brief,
     BrokerageLink,
     ChatThread,
+    FinTransaction,
     Holding,
     Invite,
     JobRun,
     Memory,
+    PlaidItem,
     TraceEvent,
     Usage,
     User,
@@ -332,6 +334,73 @@ class UserRepo:
         await self.s.execute(delete(BrokerageLink).where(BrokerageLink.user_id == self.user_id))
         await self.s.commit()
 
+    # ---- banks and cards (Plaid, owner-only) ----
+    def _item(self, row: PlaidItem) -> dict:
+        return {"id": row.id, "plaid_item_id": row.plaid_item_id, "status": row.status, "error_code": row.error_code,
+                "cursor": row.cursor, "last_synced_at": row.last_synced_at, "created_at": row.created_at,
+                **self._dec("plaid_items", "payload", row.id, row.payload_enc)}
+
+    async def list_plaid_items(self) -> list[dict]:
+        q = select(PlaidItem).where(PlaidItem.user_id == self.user_id).order_by(PlaidItem.created_at)
+        return [self._item(r) for r in (await self.s.execute(q)).scalars().all()]
+
+    async def plaid_access_token(self, item_id: uuid.UUID) -> str:
+        row = await self._get_owned(PlaidItem, item_id)
+        return self._dec("plaid_items", "access_token", row.id, row.access_token_enc)
+
+    async def add_plaid_item(self, plaid_item_id: str, access_token: str, institution: str) -> uuid.UUID:
+        iid = uuid.uuid4()
+        self.s.add(PlaidItem(id=iid, user_id=self.user_id, plaid_item_id=plaid_item_id,
+                             access_token_enc=self._enc("plaid_items", "access_token", iid, access_token),
+                             payload_enc=self._enc("plaid_items", "payload", iid,
+                                                   {"institution": institution, "accounts": [], "liabilities": {}})))
+        await self.s.commit()
+        return iid
+
+    async def update_plaid_item(self, item_id: uuid.UUID, *, payload: dict | None = None, cursor: str | None = None,
+                                status: str | None = None, error_code: str | None = None,
+                                synced: bool = False) -> None:
+        row = await self._get_owned(PlaidItem, item_id)
+        if payload is not None:
+            row.payload_enc = self._enc("plaid_items", "payload", row.id, payload)
+        if cursor is not None:
+            row.cursor = cursor
+        if status is not None:
+            row.status, row.error_code = status, error_code
+        if synced:
+            row.last_synced_at = utcnow()
+        await self.s.commit()
+
+    async def delete_plaid_item(self, item_id: uuid.UUID) -> None:
+        row = await self._get_owned(PlaidItem, item_id)
+        await self.s.delete(row)                         # its transactions go with it (ON DELETE CASCADE)
+        await self.s.commit()
+
+    async def apply_transactions(self, item_id: uuid.UUID, upserts: list[dict], removed_ids: list[str]) -> None:
+        """Insert or replace transactions ({plaid_txn_id, date, ...payload}) and drop removed ones, in one commit."""
+        await self._get_owned(PlaidItem, item_id)
+        ids = [u["plaid_txn_id"] for u in upserts] + removed_ids
+        if ids:
+            await self.s.execute(delete(FinTransaction).where(FinTransaction.user_id == self.user_id,
+                                                              FinTransaction.plaid_txn_id.in_(ids)))
+        for u in upserts:
+            tid = uuid.uuid4()
+            payload = {k: v for k, v in u.items() if k not in ("plaid_txn_id", "date")}
+            self.s.add(FinTransaction(id=tid, user_id=self.user_id, item_id=item_id, plaid_txn_id=u["plaid_txn_id"],
+                                      date=u["date"], payload_enc=self._enc("fin_transactions", "payload", tid, payload)))
+        await self.s.commit()
+
+    async def list_transactions(self, start: date | None = None, end: date | None = None) -> list[dict]:
+        """Decrypted transactions in [start, end], newest first."""
+        q = select(FinTransaction).where(FinTransaction.user_id == self.user_id)
+        if start:
+            q = q.where(FinTransaction.date >= start)
+        if end:
+            q = q.where(FinTransaction.date <= end)
+        rows = (await self.s.execute(q.order_by(FinTransaction.date.desc()))).scalars().all()
+        return [{"id": r.id, "item_id": r.item_id, "date": r.date,
+                 **self._dec("fin_transactions", "payload", r.id, r.payload_enc)} for r in rows]
+
     # ---- watchlist ----
     def _watch(self, row: WatchlistItem) -> WatchRecord:
         p = self._dec("watchlist", "payload", row.id, row.payload_enc)
@@ -627,6 +696,8 @@ class UserRepo:
                                                                          limit=10_000)],
             "settings": await self.get_settings(),
             "brokerage": _link_export(await self.get_brokerage_link()),
+            "bank_connections": [{k: v for k, v in i.items() if k != "cursor"} for i in await self.list_plaid_items()],
+            "bank_transactions": await self.list_transactions(),
             "alerts": [asdict(self._alert(r)) for r in (await self.s.execute(
                 select(Alert).where(Alert.user_id == self.user_id).order_by(Alert.created_at))).scalars().all()],
         })
@@ -706,6 +777,10 @@ class AdminRepo:
         q = (select(User.id).join(Invite, Invite.email == User.email)
              .where(Invite.revoked_at.is_(None)).order_by(User.created_at))
         return list((await self.s.execute(q)).scalars().all())
+
+    async def plaid_user_ids(self) -> list[uuid.UUID]:
+        """Users with bank connections (in practice only the owner), for the nightly sync."""
+        return list((await self.s.execute(select(PlaidItem.user_id).distinct())).scalars().all())
 
     async def linked_user_ids(self) -> list[uuid.UUID]:
         """Active users with a brokerage link, for the nightly sync."""

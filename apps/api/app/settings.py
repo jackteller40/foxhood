@@ -20,6 +20,10 @@ class ApiSettings:
     app_url: str                   # links in emails point here
     snaptrade_client_id: str       # both empty: brokerage connections are switched off
     snaptrade_consumer_key: str
+    plaid_client_id: str           # both empty: bank and card connections are switched off
+    plaid_secret: str
+    plaid_env: str                 # production (default; free Trial plan uses real data) or sandbox
+    plaid_redirect_uri: str        # OAuth banks return here; must be HTTPS and registered with Plaid
 
 
 def _async_url(url: str) -> str:
@@ -44,6 +48,10 @@ def _load() -> ApiSettings:
         app_url=os.getenv("APP_URL", "http://localhost:3000").rstrip("/"),
         snaptrade_client_id=os.getenv("SNAPTRADE_CLIENT_ID", ""),
         snaptrade_consumer_key=os.getenv("SNAPTRADE_CONSUMER_KEY", ""),
+        plaid_client_id=os.getenv("PLAID_CLIENT_ID", ""),
+        plaid_secret=os.getenv("PLAID_SECRET", ""),
+        plaid_env=os.getenv("PLAID_ENV", "production"),
+        plaid_redirect_uri=os.getenv("PLAID_REDIRECT_URI", ""),
     )
 
 

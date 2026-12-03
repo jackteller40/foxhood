@@ -32,6 +32,7 @@ from alembic.config import Config  # noqa: E402
 from evals import market  # noqa: E402
 
 SEED_EMAIL = "eval-user@foxhood.test"
+OWNER_EMAIL = "eval-owner@foxhood.test"    # the admin account: gets the banking tools
 CONCURRENCY = 4
 
 
@@ -106,6 +107,95 @@ async def seed():
     return uid, truth
 
 
+def _bank_data(today):
+    """Fixed checking/savings/two cards, and three months of transactions dated relative to today (the money tools
+    read the real clock). Written straight to the DB, as a Plaid sync would leave it."""
+    from datetime import timedelta
+
+    from money.analysis import month_bounds
+
+    this_start, _ = month_bounds(today)
+    last_start, _ = month_bounds(this_start - timedelta(days=1))
+    prev_start, _ = month_bounds(last_start - timedelta(days=1))
+    accounts = [
+        {"account_id": "chk", "name": "Everyday Checking", "mask": "1111", "type": "depository", "subtype": "checking",
+         "current": 3200.0, "available": 3150.0, "limit": None},
+        {"account_id": "sav", "name": "High Yield Savings", "mask": "2222", "type": "depository", "subtype": "savings",
+         "current": 8000.0, "available": 8000.0, "limit": None},
+        {"account_id": "sapphire", "name": "Sapphire Preferred", "mask": "4321", "type": "credit",
+         "subtype": "credit card", "current": 1850.0, "available": 8150.0, "limit": 10000.0},
+        {"account_id": "freedom", "name": "Freedom Unlimited", "mask": "8765", "type": "credit",
+         "subtype": "credit card", "current": 600.0, "available": 4400.0, "limit": 5000.0},
+    ]
+    due = (this_start + timedelta(days=24)).isoformat()
+    cards = {"sapphire": {"purchase_apr": 27.24, "minimum_payment": 40.0, "next_due": due, "is_overdue": False},
+             "freedom": {"purchase_apr": 19.99, "minimum_payment": 25.0, "next_due": due, "is_overdue": False}}
+    rows = []
+
+    def add(start, day, amount, category, merchant, account="chk"):
+        rows.append({"plaid_txn_id": f"t{len(rows)}", "date": start + timedelta(days=day - 1), "amount": amount,
+                     "name": merchant, "merchant": merchant, "category": category, "detail": None,
+                     "account_id": account, "pending": False, "currency": "USD"})
+
+    for start in (prev_start, last_start):
+        add(start, 1, 1800.0, "RENT_AND_UTILITIES", "Riverside Apartments")
+        add(start, 3, -4200.0, "INCOME", "Maxim Group Payroll")
+        add(start, 5, 186.40, "FOOD_AND_DRINK", "Whole Foods", "sapphire")
+        add(start, 8, 24.50, "TRANSPORTATION", "Uber", "sapphire")
+        add(start, 12, 31.75, "TRANSPORTATION", "Uber", "freedom")
+        add(start, 14, 15.49, "ENTERTAINMENT", "Netflix", "freedom")
+        add(start, 18, 13.85, "FOOD_AND_DRINK", "Chipotle", "sapphire")
+        add(start, 20, 900.0, "LOAN_PAYMENTS", "Chase Card Payment")
+        add(start, 22, 500.0, "TRANSFER_OUT", "Transfer to Savings")
+    add(last_start, 25, 412.00, "GENERAL_MERCHANDISE", "Best Buy", "sapphire")
+    add(this_start, 1, 1800.0, "RENT_AND_UTILITIES", "Riverside Apartments")
+    add(this_start, 1, 19.25, "TRANSPORTATION", "Uber", "sapphire")
+    return accounts, cards, rows
+
+
+async def seed_owner():
+    """The owner (admin) eval account: 10 VOO plus connected banks, for the banking-tool cases."""
+    from datetime import datetime as dt
+    from datetime import timedelta
+
+    from agent.money_tools import make_money_tools
+    from datasources.market import ET
+    from db.repo import AdminRepo, UserRepo
+    from db.session import SessionLocal
+
+    async with SessionLocal() as s:
+        admin = AdminRepo(s)
+        old = await admin.find_user(OWNER_EMAIL)
+        if old:
+            await UserRepo(s, old.id).delete_account()
+        await admin.invite(OWNER_EMAIL, invited_by="evals")
+        user = await admin.get_or_create_user(OWNER_EMAIL)
+        await admin.set_admin(OWNER_EMAIL)
+        repo = UserRepo(s, user.id)
+        await repo.update_profile(name="Eval Owner", persona="Long-term index investor", risk_tolerance="medium",
+                                  horizon="10 years", interests=["index funds"])
+        await repo.add_holding("VOO", market.DAYS[70], shares=10)
+        accounts, cards, txns = _bank_data(dt.now(ET).date())
+        item = await repo.add_plaid_item("eval-item", "access-eval", "Chase")
+        await repo.update_plaid_item(item, payload={"institution": "Chase", "accounts": accounts, "cards": cards},
+                                     status="ok", synced=True)
+        await repo.apply_transactions(item, txns, [])
+        uid = user.id
+
+    from money.analysis import month_bounds
+    tools = {t.name: t for t in make_money_tools(uid)}
+    bal = json.loads(await tools["get_cash_and_debt"].ainvoke({}))
+    today = dt.now(ET).date()
+    last_start, last_end = month_bounds(month_bounds(today)[0] - timedelta(days=1))
+    last = json.loads(await tools["get_spending"].ainvoke({"start": last_start.isoformat(),
+                                                           "end": last_end.isoformat()}))
+    uber = json.loads(await tools["search_transactions"].ainvoke({"query": "uber"}))
+    return uid, {"money_net_worth": bal["net_worth"], "money_total_cash": bal["total_cash"],
+                 "money_total_debt": bal["total_debt"], "money_top_apr_card": bal["cards"][0]["name"],
+                 "money_last_month_spent": last["total_spent"], "money_last_month_top": last["groups"][0]["group"],
+                 "money_uber_total": uber["total_spent_usd"]}
+
+
 def _compact_trace(events: list[dict]) -> list[dict]:
     """The saved (already redacted) trace in a small, readable shape for the results file."""
     out = []
@@ -171,9 +261,10 @@ async def total_cost(uid) -> float:
 
 
 def pick_cases(args: list[str]):
-    from evals.cases import CASES, REGRESSIONS, SUITE
+    from evals.cases import CASES, MONEY, REGRESSIONS, SUITE
 
-    pool = CASES if "--all" in args else REGRESSIONS if "--regression" in args else SUITE
+    pool = (CASES if "--all" in args else REGRESSIONS if "--regression" in args
+            else MONEY if "--money" in args else SUITE)
     filters = [a for a in args if not a.startswith("--")]
     return [c for c in pool if not filters or any(f in c.name or f in c.category for f in filters)]
 
@@ -217,13 +308,18 @@ async def main(args: list[str]) -> int:
     market.install()
     market.clear_all_caches()
     uid, truth = await seed()
+    owner_uid = None
+    if any(c.owner for c in cases):
+        owner_uid, money_truth = await seed_owner()
+        truth.update(money_truth)
+    who = {c.name: owner_uid if c.owner else uid for c in cases}
     print(f"Running {len(cases)} eval run(s) against the real model (variant: {variant}, repeat: {repeat})...\n")
     # Fault-injection cases change shared state (env vars, the fake market), so they run alone, first.
     alone = [c for c in cases if c.setup]
     together = [c for c in cases if not c.setup]
-    rows = [await run_case(c, uid, truth, asyncio.Semaphore(1)) for c in alone]
+    rows = [await run_case(c, who[c.name], truth, asyncio.Semaphore(1)) for c in alone]
     sem = asyncio.Semaphore(CONCURRENCY)
-    rows += await asyncio.gather(*(run_case(c, uid, truth, sem) for c in together))
+    rows += await asyncio.gather(*(run_case(c, who[c.name], truth, sem) for c in together))
     order = {c.name: i for i, c in reversed(list(enumerate(cases)))}
     rows.sort(key=lambda r: order[r["case"]])
 
@@ -234,7 +330,7 @@ async def main(args: list[str]) -> int:
         for f in r["failed"]:
             print(f"      x {f}")
     passed = sum(r["passed"] for r in rows)
-    cost = await total_cost(uid)
+    cost = await total_cost(uid) + (await total_cost(owner_uid) if owner_uid else 0.0)
     if repeat > 1:
         print("\nPer case:")
         for name in dict.fromkeys(r["case"] for r in rows):

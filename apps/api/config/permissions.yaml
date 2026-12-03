@@ -21,6 +21,9 @@ allow:                   # read-only: run without asking
   - get_macro_snapshot
   - get_series
   - get_upcoming_releases
+  - get_cash_and_debt           # owner-only banking reads (registered only for the admin account)
+  - get_spending
+  - search_transactions
 
 ask:                     # changes user data: pause and ask the user first
   add_to_watchlist: Changes the user's watchlist.

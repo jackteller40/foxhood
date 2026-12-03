@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from agent.checkpoint import purge_user_checkpoints
 from app.deps import CurrentUserDep, RepoDep
 from app.routes.brokerage import forget_link
+from app.routes.money import forget_items
 from app.schemas import (
     AlertOut,
     DeleteAccountIn,
@@ -29,6 +30,7 @@ from app.schemas import (
     WatchOut,
 )
 from datasources.market import ET
+from db.repo import AdminRepo
 from jobs.alerts import alert_message
 from portfolio.positions import Lot, resolve_lot
 
@@ -41,7 +43,8 @@ async def me(user: CurrentUserDep, repo: RepoDep) -> MeOut:
     profile = await repo.get_profile()
     if not profile["name"] and user.name:  # first sign-in: start from the Google display name
         profile = await repo.update_profile(name=user.name)
-    return MeOut(id=user.id, email=user.email, name=profile["name"], profile=ProfileOut(**profile))
+    return MeOut(id=user.id, email=user.email, name=profile["name"], profile=ProfileOut(**profile),
+                 is_admin=await AdminRepo(repo.s).is_admin(user.id))
 
 
 @router.get("/me/profile", response_model=ProfileOut)
@@ -76,6 +79,7 @@ async def export_my_data(repo: RepoDep) -> JSONResponse:
 async def delete_my_account(body: DeleteAccountIn, repo: RepoDep) -> None:
     user_id = repo.user_id
     await forget_link(repo)                   # deletes the SnapTrade user too, so no connection outlives us
+    await forget_items(repo)                  # and disconnects every bank at Plaid
     await repo.delete_account()               # cascades to every table we own
     await purge_user_checkpoints(user_id)     # LangGraph's tables have no foreign key to users
 

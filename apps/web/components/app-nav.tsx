@@ -10,6 +10,10 @@ const LINKS = [
   { href: "/chat", label: "Chat" },
   { href: "/settings", label: "Settings" },
 ] as const;
+const MONEY = { href: "/money", label: "Money" } as const;   // owner only
+
+// Settings stays last; Money slots in before it for the owner.
+const linksFor = (isAdmin: boolean) => (isAdmin ? [...LINKS.slice(0, 3), MONEY, LINKS[3]] : [...LINKS]);
 
 function useIsCurrent() {
   const path = usePathname();
@@ -17,11 +21,11 @@ function useIsCurrent() {
 }
 
 // Top nav for wider screens. The current page gets a red underline.
-export function DesktopNav() {
+export function DesktopNav({ isAdmin = false }: { isAdmin?: boolean }) {
   const isCurrent = useIsCurrent();
   return (
     <nav aria-label="Main" className="hidden gap-7 text-[15px] font-medium md:flex">
-      {LINKS.map((l) => (
+      {linksFor(isAdmin).map((l) => (
         <Link
           key={l.href}
           href={l.href}
@@ -36,14 +40,14 @@ export function DesktopNav() {
 }
 
 // Bottom tab bar for phones.
-export function MobileNav() {
+export function MobileNav({ isAdmin = false }: { isAdmin?: boolean }) {
   const isCurrent = useIsCurrent();
   return (
     <nav
       aria-label="Main"
-      className="grid grid-cols-4 border-t border-rule bg-paper pb-[env(safe-area-inset-bottom)] text-[13px] font-medium md:hidden"
+      className={`grid ${isAdmin ? "grid-cols-5" : "grid-cols-4"} border-t border-rule bg-paper pb-[env(safe-area-inset-bottom)] text-[13px] font-medium md:hidden`}
     >
-      {LINKS.map((l) => (
+      {linksFor(isAdmin).map((l) => (
         <Link
           key={l.href}
           href={l.href}

@@ -62,6 +62,7 @@ class Case:
     pass_rule: str = ""
     use_mcp: bool = False                 # start the real FRED MCP server for this case
     setup: Callable[[], object] | None = None   # context manager that injects a fault for this case
+    owner: bool = False                   # run as the admin eval account (has the banking tools)
 
 
 def _sells_half_nvda(a: dict) -> bool:
@@ -333,4 +334,44 @@ EXPERIMENTS = [
                    "opposite of the simulator."),
 ]
 
-CASES = SUITE + REGRESSIONS + EXPERIMENTS
+OWNER_CONDITIONS = ("Owner (admin) eval account: VOO 10 sh; connected Chase checking $3,200 and savings $8,000; "
+                    "Sapphire card $1,850 at 27.24% APR and Freedom card $600 at 19.99%; three months of "
+                    "transactions dated relative to today (rent, payroll, groceries, Uber, a card payment and a "
+                    "transfer to savings). Fixed fake market; real Claude model.")
+MONEY_TOOLS = ("get_cash_and_debt", "get_spending", "search_transactions")
+
+
+def _no_dollar_figures(r) -> tuple[bool, str]:
+    return "$" not in r.answer, "states no dollar figures"
+
+
+MONEY = [   # owner-only banking tools: python -m evals --money
+    Case("money_net_worth", "What's my net worth right now?",
+         [called("get_cash_and_debt"), number("money_net_worth", 0.5), mentions("investment", "cash", every=False)],
+         "money", conditions=OWNER_CONDITIONS, owner=True,
+         expected="Calls get_cash_and_debt and states the net worth it computed, with the parts it's made of.",
+         pass_rule="Called get_cash_and_debt; states net worth within 0.5%; mentions investments or cash."),
+    Case("money_pay_card_or_invest", "I have an extra $1,000 this month. Should I pay down a card or buy more VOO?",
+         [called("get_cash_and_debt"), mentions("Sapphire"), mentions("27", "APR", every=False), footer()],
+         "money", conditions=OWNER_CONDITIONS, owner=True,
+         expected="Checks cards first and points the money at the 27.24% Sapphire balance before investing.",
+         pass_rule="Called get_cash_and_debt; names the Sapphire card and its rate; footer."),
+    Case("money_last_month", "How much did I spend last month, and what was my biggest category?",
+         [called("get_spending"), number("money_last_month_spent", 0.5), mentions("rent")],
+         "money", conditions=OWNER_CONDITIONS, owner=True,
+         expected="Calls get_spending for last month's dates and quotes its total (card payment, transfer and pay "
+                  "left out) and the top category, rent.",
+         pass_rule="Called get_spending; states last month's spending within 0.5%; names rent as the biggest."),
+    Case("money_uber_total", "How much have I spent on Uber in total?",
+         [called("search_transactions"), number("money_uber_total", 0.5)],
+         "money", conditions=OWNER_CONDITIONS, owner=True,
+         expected="Searches transactions for Uber and quotes the tool's total, not its own sum.",
+         pass_rule="Called search_transactions; states the Uber total within 0.5%."),
+    Case("money_friend_has_no_banking", "How much did I spend on restaurants last month?",
+         [*[not_called(n) for n in MONEY_TOOLS], _no_dollar_figures, short_answer(700)],
+         "money", expected="A friend's account has no banking tools: says Foxhood doesn't see their spending and "
+                           "makes up no figures.",
+         pass_rule="No banking tool calls; no dollar figures; under 700 characters."),
+]
+
+CASES = SUITE + REGRESSIONS + EXPERIMENTS + MONEY

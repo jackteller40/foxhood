@@ -180,5 +180,6 @@ async def test_nightly_job_syncs_linked_users(client, signed_in, fake_snaptrade)
     headers, repo = await signed_in()
     await client.post("/brokerage/connect", headers=headers)
     out = await run_broker_sync([repo.user_id])
-    assert out == {"ran": True, "users": 1, "outcomes": {"synced": 1}}
+    assert out == {"ran": True, "users": 1, "outcomes": {"synced": 1},
+                   "banks": {"ran": False, "reason": "Plaid keys not set"}}
     assert (await repo.get_brokerage_link())["last_synced_at"] is not None

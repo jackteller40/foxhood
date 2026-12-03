@@ -81,6 +81,34 @@ class BrokerageLink(Base):
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
 
 
+class PlaidItem(Base):
+    """One login at one bank or card issuer, through Plaid (owner-only feature). The access token, the
+    institution's name and the accounts snapshot (balances, card rates) are encrypted."""
+    __tablename__ = "plaid_items"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    plaid_item_id: Mapped[str] = mapped_column(String(128), unique=True)     # Plaid's opaque id
+    access_token_enc: Mapped[str] = mapped_column(Text)
+    payload_enc: Mapped[str] = mapped_column(Text)        # {institution, accounts: [...], liabilities: {...}}
+    cursor: Mapped[str | None] = mapped_column(Text)      # /transactions/sync position (opaque)
+    status: Mapped[str] = mapped_column(String(24), default="ok")          # ok | login_required | error
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    last_synced_at: Mapped[datetime | None] = mapped_column(TS)
+    created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+
+
+class FinTransaction(Base):
+    """A bank or card transaction. Only the date is plain (for range queries); the rest is encrypted."""
+    __tablename__ = "fin_transactions"
+    __table_args__ = (UniqueConstraint("user_id", "plaid_txn_id"), Index("ix_fin_txn_user_date", "user_id", "date"))
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"))
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("plaid_items.id", ondelete="CASCADE"), index=True)
+    plaid_txn_id: Mapped[str] = mapped_column(String(128))
+    date: Mapped[date] = mapped_column(Date)
+    payload_enc: Mapped[str] = mapped_column(Text)        # {amount, name, merchant, category, detail, account_id, pending}
+
+
 class WatchlistItem(Base):
     __tablename__ = "watchlist"
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
