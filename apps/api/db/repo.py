@@ -45,7 +45,7 @@ BRIEF_SESSIONS = {"premarket", "close"}
 ALERT_KINDS = {"big_move", "earnings_tomorrow", "position_limit"}
 # Per-user switches in users.settings (plaintext JSONB: preferences, not personal data).
 DEFAULT_SETTINGS: dict[str, Any] = {"scheduled_briefs": True, "email_briefs": True, "email_alerts": True,
-                                    "max_position_pct": None}
+                                    "max_position_pct": None, "onboarded": False}   # onboarded: finished /welcome
 EVENT_TYPES = {"run", "llm", "tool", "mcp", "subagent", "skill", "memory", "permission", "check", "error"}
 ET = ZoneInfo("America/New_York")
 

@@ -80,6 +80,7 @@ class SettingsOut(BaseModel):
     email_briefs: bool
     email_alerts: bool
     max_position_pct: float | None
+    onboarded: bool
 
 
 class SettingsUpdate(_In):
@@ -87,6 +88,7 @@ class SettingsUpdate(_In):
     email_briefs: bool | None = None
     email_alerts: bool | None = None
     max_position_pct: float | None = Field(None, ge=1, le=100)   # send null to clear the limit
+    onboarded: bool | None = None
 
 
 class AlertOut(BaseModel):

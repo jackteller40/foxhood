@@ -37,7 +37,7 @@ export type Holding = { id: string; ticker: string; purchase_date: string; share
 export type WatchItem = { id: string; ticker: string; note: string | null };
 
 export type Alert = { id: string; kind: "big_move" | "earnings_tomorrow" | "position_limit"; ticker: string; message: string };
-export type Settings = { scheduled_briefs: boolean; email_briefs: boolean; email_alerts: boolean; max_position_pct: number | null };
+export type Settings = { scheduled_briefs: boolean; email_briefs: boolean; email_alerts: boolean; max_position_pct: number | null; onboarded: boolean };
 
 export type HistoryPoint = { date: string; portfolio: number; benchmark: number; invested: number };
 export type History = { range: string; benchmark: string; points: HistoryPoint[] };

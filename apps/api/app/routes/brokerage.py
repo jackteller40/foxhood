@@ -6,6 +6,7 @@ import asyncio
 import logging
 import uuid
 from datetime import date, datetime
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, ConfigDict
@@ -94,7 +95,8 @@ async def get_brokerage(repo: RepoDep) -> BrokerageOut:
 
 
 @router.post("/connect", response_model=ConnectOut)
-async def connect(repo: RepoDep, reconnect: str | None = None) -> ConnectOut:
+async def connect(repo: RepoDep, reconnect: str | None = None,
+                  return_to: Literal["settings", "welcome"] = "settings") -> ConnectOut:
     """A one-time SnapTrade Connection Portal link (read-only). Registers the SnapTrade user on first use."""
     client = _client()
     link = await repo.get_brokerage_link()
@@ -104,8 +106,10 @@ async def connect(repo: RepoDep, reconnect: str | None = None) -> ConnectOut:
             secret = await asyncio.to_thread(client.register_user, sid)
             await repo.create_brokerage_link(sid, secret)
             link = await repo.get_brokerage_link()
+        back = ("/welcome?step=holdings&brokerage=connected" if return_to == "welcome"
+                else "/settings?brokerage=connected#s-brokerage")       # fixed paths only: no open redirect
         url = await asyncio.to_thread(client.connect_url, link["snaptrade_user_id"], link["secret"],
-                                      f"{settings.app_url}/settings?brokerage=connected#s-brokerage", reconnect)
+                                      f"{settings.app_url}{back}", reconnect)
     except BrokerageError as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
     return ConnectOut(url=url)

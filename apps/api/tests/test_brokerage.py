@@ -125,6 +125,9 @@ async def test_connect_sync_date_disconnect(client, signed_in, fake_snaptrade):
     sid = (await repo.get_brokerage_link())["snaptrade_user_id"]
     assert sid.startswith("fx-") and "@" not in sid                # never the email
     assert fake_snaptrade.urls[0].endswith("/settings?brokerage=connected#s-brokerage")
+    await client.post("/brokerage/connect?return_to=welcome", headers=headers)
+    assert fake_snaptrade.urls[1].endswith("/welcome?step=holdings&brokerage=connected")
+    assert (await client.post("/brokerage/connect?return_to=https://evil.example", headers=headers)).status_code == 422
 
     out = (await client.post("/brokerage/sync", headers=headers)).json()
     assert out["connected"] and out["synced_lots"] == 1 and out["needs_date"] == [{"ticker": "AAPL", "shares": 3}]

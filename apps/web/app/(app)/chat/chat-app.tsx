@@ -62,6 +62,14 @@ function describeRequest(r: ApprovalRequest): string {
   }
 }
 
+// Starter questions on an empty chat: each one shows off a different part of what Foxhood can do.
+const STARTERS = [
+  "How am I doing against the S&P 500?",
+  "Does anything I own report earnings this week?",
+  "What's the latest news on my biggest holding?",
+  "What would trimming my biggest position to 25% do?",
+];
+
 export default function ChatApp({ initialThreads, initialUsage, initialQuestion }: {
   initialThreads: Thread[];
   initialUsage: Usage | null;
@@ -250,7 +258,16 @@ export default function ChatApp({ initialThreads, initialUsage, initialQuestion 
             {messages.length === 0 && (
               <div className="pt-12 md:pt-20">
                 <p className="text-2xl font-semibold tracking-tight">What do you want to know?</p>
-                <p className="mt-2 text-ink-muted">Try Try &quot;How is my portfolio doing today?&quot; or &quot;When does NVDA report?&quot;quot;How is my portfolio doing today?Try &quot;How is my portfolio doing today?&quot; or &quot;When does NVDA report?&quot;quot; or Try &quot;How is my portfolio doing today?&quot; or &quot;When does NVDA report?&quot;quot;What if I sold half my biggest position?Try &quot;How is my portfolio doing today?&quot; or &quot;When does NVDA report?&quot;quot;</p>
+                <p className="mt-2 text-ink-muted">Ask about your portfolio, a company, or the market. A few to start with:</p>
+                <div className="mt-5 flex flex-wrap gap-2">
+                  {STARTERS.map((q) => (
+                    <button key={q} type="button" disabled={busy}
+                      onClick={() => void run(`${API}/chat`, { message: q, thread_id: threadId }, q)}
+                      className="cursor-pointer rounded-full border border-rule-strong bg-paper-raised px-4 py-2 text-left text-[15px] hover:border-fox hover:text-fox">
+                      {q}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
             {messages.map((m, i) => (

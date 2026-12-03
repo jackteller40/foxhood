@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Alerts } from "@/components/today/alerts";
 import { AskBar } from "@/components/today/ask-bar";
 import { BriefSection } from "@/components/today/brief-section";
@@ -6,7 +7,7 @@ import { ComingUp } from "@/components/today/coming-up";
 import { Treemap, TreemapLegend } from "@/components/today/treemap";
 import { ValueChart } from "@/components/today/value-chart";
 import { apiFetch } from "@/lib/api";
-import { moveColor, money, pct, type Alert, type BriefPeek, type Earning, type History, type PortfolioView } from "@/lib/today";
+import { moveColor, money, pct, type Alert, type BriefPeek, type Earning, type History, type PortfolioView, type Settings } from "@/lib/today";
 import { verdict } from "@/lib/verdict";
 
 type Loaded<T> = { data: T | null; status: number | null }; // status null: the API couldn't be reached
@@ -30,6 +31,9 @@ function Notice({ children }: { children: React.ReactNode }) {
 }
 
 export default async function Today() {
+  const prefs = await get<Settings>("/me/settings");
+  if (prefs.data && !prefs.data.onboarded) redirect("/welcome");   // first visit: the tour first
+
   const [portfolio, history, earnings, brief, alerts] = await Promise.all([
     get<PortfolioView>("/portfolio"),
     get<History>("/portfolio/history?range=1y"),
@@ -46,13 +50,23 @@ export default async function Today() {
   if (!summary) {
     return (
       <Notice>
-        <p>Nothing to show yet. Add your first holding and this page fills in with how it&apos;s doing.</p>
-        <p className="mt-3">
-          For now, the quickest way is to{" "}
-          <Link href={`/chat?q=${encodeURIComponent("I bought 10 shares of AAPL on March 3, 2025")}`} className="font-semibold text-fox hover:text-fox-dark">
-            tell Foxhood what you bought
-          </Link>
-          .
+        <p>Nothing to show yet. Add what you own and this page fills in with how it&apos;s doing against the S&amp;P 500.</p>
+        <ul className="mt-4 grid gap-2">
+          <li>
+            <Link href="/settings#s-brokerage" className="font-semibold text-fox hover:text-fox-dark">Connect your brokerage</Link>
+            {" "}(read-only, stays in sync)
+          </li>
+          <li>
+            <Link href="/portfolio" className="font-semibold text-fox hover:text-fox-dark">Import a CSV or add holdings by hand</Link>
+          </li>
+          <li>
+            <Link href={`/chat?q=${encodeURIComponent("I bought 10 shares of AAPL on March 3, 2025")}`} className="font-semibold text-fox hover:text-fox-dark">
+              Tell Foxhood what you bought
+            </Link>
+          </li>
+        </ul>
+        <p className="mt-4 text-base">
+          New here? The <Link href="/welcome" className="font-semibold text-fox hover:text-fox-dark">welcome tour</Link> walks through everything.
         </p>
       </Notice>
     );

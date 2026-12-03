@@ -75,6 +75,9 @@ export function AccountMenu({ name, initials, signOutAction }: { name: string; i
             <Menu.LinkItem render={<Link href="/settings" />} closeOnClick className={item}>
               Settings
             </Menu.LinkItem>
+            <Menu.LinkItem render={<Link href="/welcome" />} closeOnClick className={item}>
+              Welcome tour
+            </Menu.LinkItem>
             <Menu.Item className={item} onClick={() => void signOutAction()}>
               Sign out
             </Menu.Item>

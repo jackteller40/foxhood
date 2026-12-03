@@ -67,12 +67,14 @@ async def test_alerts_endpoint_and_dismiss(client, signed_in):
 async def test_settings_endpoint(client, signed_in):
     headers, _ = await signed_in()
     s = (await client.get("/me/settings", headers=headers)).json()
-    assert s == {"scheduled_briefs": True, "email_briefs": True, "email_alerts": True, "max_position_pct": None}
+    assert s == {"scheduled_briefs": True, "email_briefs": True, "email_alerts": True, "max_position_pct": None,
+                 "onboarded": False}
     s = (await client.patch("/me/settings", headers=headers, json={"email_briefs": False, "max_position_pct": 25})).json()
     assert s["email_briefs"] is False and s["max_position_pct"] == 25 and s["scheduled_briefs"] is True
     s = (await client.patch("/me/settings", headers=headers, json={"max_position_pct": None})).json()
     assert s["max_position_pct"] is None and s["email_briefs"] is False
     assert (await client.patch("/me/settings", headers=headers, json={"max_position_pct": 500})).status_code == 422
+    assert (await client.patch("/me/settings", headers=headers, json={"onboarded": True})).json()["onboarded"] is True
 
 
 async def test_morning_briefs_job(client, signed_in):
