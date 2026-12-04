@@ -39,6 +39,7 @@ class MeOut(BaseModel):
     name: str | None
     profile: ProfileOut
     is_admin: bool = False      # the owner: sees Admin and Money
+    money: bool = False         # sees Money (the owner, and the demo account)
 
 
 class HoldingIn(_In):

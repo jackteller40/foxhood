@@ -44,7 +44,7 @@ async def me(user: CurrentUserDep, repo: RepoDep) -> MeOut:
     if not profile["name"] and user.name:  # first sign-in: start from the Google display name
         profile = await repo.update_profile(name=user.name)
     return MeOut(id=user.id, email=user.email, name=profile["name"], profile=ProfileOut(**profile),
-                 is_admin=await AdminRepo(repo.s).is_admin(user.id))
+                 is_admin=await AdminRepo(repo.s).is_admin(user.id), money=await AdminRepo(repo.s).has_money(user.id))
 
 
 @router.get("/me/profile", response_model=ProfileOut)

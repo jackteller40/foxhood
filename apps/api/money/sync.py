@@ -86,7 +86,8 @@ async def sync_user(user_id: uuid.UUID) -> list[dict]:
 
     async with user_repo(user_id) as repo:
         items = await repo.list_plaid_items()
-    return [await sync_item(user_id, i["id"]) for i in items]
+    from money.demo import is_demo  # made-up demo data never goes to Plaid
+    return [await sync_item(user_id, i["id"]) for i in items if not is_demo(i)]
 
 
 async def connect(user_id: uuid.UUID, public_token: str) -> dict:

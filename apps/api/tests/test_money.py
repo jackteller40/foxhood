@@ -290,3 +290,80 @@ def test_sdk_errors_become_plaid_errors():
     c = PlaidClient("id", "secret", "sandbox")
     with pytest.raises(PlaidError):
         c._call("start the connection", lambda r: r, lambda: (_ for _ in ()).throw(TypeError("bad field")))
+
+
+# ---- the demo account: money access, made-up data, never Plaid ----
+@pytest.fixture
+def demo_user(signed_in, session):
+    from money import demo
+
+    async def _make(today=date(2026, 12, 3)):
+        headers, repo = await signed_in()
+        await AdminRepo(session).set_money_access((await repo.get_profile())["email"])
+        await demo.seed(repo, today)
+        return headers, repo
+    return _make
+
+
+async def test_demo_sees_money_but_cannot_touch_plaid(client, demo_user, fake_plaid):
+    headers, _ = await demo_user()
+    me = (await client.get("/me", headers=headers)).json()
+    assert me["money"] is True and me["is_admin"] is False
+    st = (await client.get("/money/status", headers=headers)).json()
+    assert st["demo"] is True and st["can_connect"] is False and st["available"] is False
+    assert st["connections_used"] == 0 and {i["institution"] for i in st["items"]} == {"Northwind Bank", "Harbor Card"}
+    ov = (await client.get("/money/overview", headers=headers)).json()
+    assert ov["demo"] is True and len(ov["balances"]["cards"]) == 2 and ov["balances"]["total_cash"] == 16680.55
+    assert len(ov["by_month"]["groups"]) == 12
+    item = st["items"][0]["id"]
+    for method, path, body in [("post", "/money/link-token", {}), ("post", "/money/items", {"public_token": "public-x-123"}),
+                               ("post", f"/money/items/{item}/repaired", None), ("post", "/money/sync", None),
+                               ("delete", f"/money/items/{item}", None)]:
+        r = await getattr(client, method)(path, headers=headers, **({"json": body} if body is not None else {}))
+        assert r.status_code == 403, path
+    assert (await client.get("/admin/overview", headers=headers)).status_code == 403       # no admin rights
+    assert fake_plaid.link_calls == [] and fake_plaid.removed == []
+
+
+async def test_demo_items_never_reach_plaid(owner, demo_user, fake_plaid):
+    from money import demo, sync
+
+    _, repo = await demo_user()
+    assert await sync.sync_user(repo.user_id) == []                    # the nightly job skips demo data
+    _, owner_repo = await owner()                                      # an admin with demo data deletes it locally
+    await demo.seed(owner_repo, date(2026, 12, 3))
+    from app.routes.money import forget_items
+    await forget_items(owner_repo)
+    assert fake_plaid.removed == [] and await owner_repo.list_plaid_items() == []
+
+
+async def test_demo_history_is_stable_and_refreshes(demo_user):
+    from money import demo
+
+    _, repo = await demo_user(date(2026, 12, 3))
+    nov = [t for t in await repo.list_transactions(start=date(2026, 11, 1), end=date(2026, 11, 30))]
+    await demo.seed(repo, date(2026, 12, 20))                         # later in the month
+    nov_again = await repo.list_transactions(start=date(2026, 11, 1), end=date(2026, 11, 30))
+    key = lambda ts: sorted((t["date"], t["merchant"], t["amount"]) for t in ts)  # noqa: E731
+    assert key(nov) == key(nov_again) and nov                          # history doesn't change
+    dec = await repo.list_transactions(start=date(2026, 12, 1), end=date(2026, 12, 31))
+    assert max(t["date"] for t in dec) <= date(2026, 12, 20) and len(dec) > 3   # current month filled in
+    before = {i["id"] for i in await repo.list_plaid_items()}
+    await demo.ensure_fresh(repo, date(2099, 1, 1))                   # built before "today": rebuilt
+    assert {i["id"] for i in await repo.list_plaid_items()} != before
+    after = {i["id"] for i in await repo.list_plaid_items()}
+    await demo.ensure_fresh(repo, date(2000, 1, 1))                   # built after "today": left alone
+    assert {i["id"] for i in await repo.list_plaid_items()} == after
+
+
+async def test_demo_agent_tools(demo_user):
+    import json
+
+    from agent.money_tools import make_money_tools
+
+    _, repo = await demo_user()
+    tools = {t.name: t for t in make_money_tools(repo.user_id)}
+    out = json.loads(await tools["get_cash_and_debt"].ainvoke({}))
+    assert out["cards"][0]["name"] == "Rewards Visa" and out["cards"][0]["purchase_apr"] == 26.49
+    uber = json.loads(await tools["search_transactions"].ainvoke({"query": "uber"}))
+    assert uber["matches"] > 10 and uber["total_spent_usd"] > 0

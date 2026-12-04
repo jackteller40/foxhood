@@ -99,7 +99,7 @@ async def arun_agent(user_id: uuid.UUID, question: str | None = None, task: str 
     async with user_repo(user_id) as repo:
         profile = await repo.get_profile()                  # NotFound if the user doesn't exist
         await repo.touch_thread(thread_id, task, question)  # NotFound if it's someone else's thread
-        owner = await AdminRepo(repo.s).is_admin(user_id)   # banking tools are the owner's alone
+        owner = await AdminRepo(repo.s).has_money(user_id)  # banking tools: the owner (and the demo account)
 
     run_uuid = uuid.uuid4()
     run_id = str(run_uuid)

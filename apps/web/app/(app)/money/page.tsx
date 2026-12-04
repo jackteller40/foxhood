@@ -99,6 +99,12 @@ export default async function MoneyPage() {
   return (
     <main className="mx-auto w-full max-w-[1200px] px-5 py-10 md:px-10">
       <h1 className="text-3xl font-semibold tracking-tight">Money</h1>
+      {o.demo && (
+        <p className="mt-3 max-w-[38em] text-ink-muted">
+          Sample data: these accounts and transactions are made up for the demo. Try asking the chat &ldquo;which card should I pay
+          down first?&rdquo;
+        </p>
+      )}
       {broken.length > 0 && (
         <p role="alert" className="mt-4 text-fox">
           {broken.map((i) => i.institution).join(", ")} need{broken.length === 1 ? "s" : ""} attention.{" "}
@@ -112,7 +118,7 @@ export default async function MoneyPage() {
         <p className="mt-3 text-ink-muted">
           {money(b.investments)} invested + {money(b.total_cash)} cash − {money(b.total_debt)} owed on cards and loans
         </p>
-        {synced && (
+        {synced && !o.demo && (
           <p className="mt-1 text-sm text-ink-muted">
             Bank data as of {new Date(synced).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
           </p>

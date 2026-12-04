@@ -23,6 +23,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -47,6 +48,7 @@ class User(Base):
     profile_enc: Mapped[str | None] = mapped_column(Text)        # name, risk, horizon, interests
     settings: Mapped[dict] = mapped_column(JSONB, default=dict)   # email_briefs, caps: not sensitive
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    money_access: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # Money w/o admin
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(TS)
 

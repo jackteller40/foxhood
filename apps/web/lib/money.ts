@@ -11,7 +11,14 @@ export type MoneyItem = {
   accounts: { name: string; mask: string | null; type: string; subtype: string | null }[];
 };
 
-export type MoneyStatus = { available: boolean; connections_used: number; connections_allowed: number; items: MoneyItem[] };
+export type MoneyStatus = {
+  available: boolean;
+  can_connect: boolean;   // false on the demo account: its data is made up and it can't use Plaid
+  demo: boolean;
+  connections_used: number;
+  connections_allowed: number;
+  items: MoneyItem[];
+};
 
 export type BalanceRow = { institution: string; name: string; mask: string | null; subtype: string | null; balance: number };
 export type CardRow = BalanceRow & {
@@ -50,6 +57,7 @@ export type MoneyOverview = {
   by_month: Spending;
   recent: Txn[];
   items: { id: string; institution: string; status: string; last_synced_at: string | null; accounts: number }[];
+  demo: boolean;
 };
 
 export async function moneyCall<T>(path: string, method: "GET" | "POST" | "DELETE" = "GET", body?: unknown): Promise<{ data?: T; error?: string }> {

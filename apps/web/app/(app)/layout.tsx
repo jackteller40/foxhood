@@ -16,9 +16,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const session = await auth();
   if (!session?.user) redirect("/");
   const name = session.user.name ?? session.user.email ?? "Account";
-  const isAdmin = await apiFetch("/me")
-    .then(async (r) => (r.ok ? Boolean(((await r.json()) as { is_admin?: boolean }).is_admin) : false))
-    .catch(() => false);
+  const me = await apiFetch("/me")
+    .then(async (r) => (r.ok ? ((await r.json()) as { is_admin?: boolean; money?: boolean }) : {}))
+    .catch(() => ({}) as { is_admin?: boolean; money?: boolean });
+  const isAdmin = Boolean(me.is_admin);
+  const hasMoney = Boolean(me.money);
 
   return (
     <div className="flex h-dvh flex-col bg-paper text-ink">
@@ -28,13 +30,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <Link href="/dashboard" aria-label="Foxhood, today">
               <Wordmark size={26} />
             </Link>
-            <DesktopNav isAdmin={isAdmin} />
+            <DesktopNav hasMoney={hasMoney} />
           </div>
           <AccountMenu name={name} initials={initialsOf(name)} signOutAction={signOutAction} isAdmin={isAdmin} />
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
-      <MobileNav isAdmin={isAdmin} />
+      <MobileNav hasMoney={hasMoney} />
     </div>
   );
 }

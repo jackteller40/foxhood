@@ -1,6 +1,6 @@
-"""Owner-only personal-finance tools: cash, card debt, net worth and spending from Plaid-synced data.
+"""Personal-finance tools for accounts with money access (the owner, and the demo account's made-up data): cash, card debt, net worth and spending from Plaid-synced data.
 
-Only registered for the admin account (agent/runner.py), so friends' agents never see them. All arithmetic
+Only registered for accounts with money access (agent/runner.py), so friends' agents never see them. All arithmetic
 happens here and in money/analysis.py; the model gets totals, never a pile of transactions to add up.
 Amounts are relabeled as spent/received so the model can't flip Plaid's sign convention."""
 from __future__ import annotations
@@ -48,7 +48,10 @@ def make_money_tools(user_id: uuid.UUID) -> list:
     from agent.tools import user_repo  # avoid an import cycle
 
     async def _items():
+        from money.demo import ensure_fresh
+
         async with user_repo(user_id) as repo:
+            await ensure_fresh(repo, datetime.now(ET).date())
             return await repo.list_plaid_items()
 
     async def _txns(start: date | None, end: date | None):
@@ -57,7 +60,7 @@ def make_money_tools(user_id: uuid.UUID) -> list:
 
     @tool
     async def get_cash_and_debt() -> str:
-        """The user's own money outside their investments (owner only): cash in checking/savings, each credit
+        """The user's own money outside their investments: cash in checking/savings, each credit
         card's balance, limit, % of limit used, APR, minimum payment and due date (highest APR first, with an
         estimated monthly interest cost), loans, and net worth = Foxhood holdings + cash - cards and loans.
         Use for "how much cash do I have?", "what's my net worth?", "which card should I pay down first?",
@@ -80,7 +83,7 @@ def make_money_tools(user_id: uuid.UUID) -> list:
 
     @tool
     async def get_spending(start: str | None = None, end: str | None = None, group_by: str = "category") -> str:
-        """The user's spending (owner only) between start and end (YYYY-MM-DD, inclusive), grouped by
+        """The user's spending between start and end (YYYY-MM-DD, inclusive), grouped by
         'category', 'merchant' or 'month', largest first, with income for the same period. Defaults to this
         month so far. Transfers between their own accounts, card payments and income are not counted as spending, and
         refunds reduce their category. For "this month vs last month", call once per month. Totals are computed
@@ -110,7 +113,7 @@ def make_money_tools(user_id: uuid.UUID) -> list:
     @tool
     async def search_transactions(query: str | None = None, start: str | None = None, end: str | None = None,
                                   limit: int = 25) -> str:
-        """Find the user's bank and card transactions (owner only) by merchant, description or category
+        """Find the user's bank and card transactions by merchant, description or category
         (e.g. 'uber', 'amazon', 'restaurants'), optionally between start and end (YYYY-MM-DD). Returns the match
         count, total spent and received across ALL matches, and the newest `limit` rows (max 100). Use for
         "how much have I spent at Starbucks this year?" or "when did I last pay rent?"."""

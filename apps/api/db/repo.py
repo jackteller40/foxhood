@@ -801,6 +801,20 @@ class AdminRepo:
         user = await self.s.get(User, user_id)
         return bool(user and user.is_admin)
 
+    async def set_money_access(self, email: str, on: bool = True) -> bool:
+        """The Money page and banking tools without admin rights (the demo account). Connecting real banks
+        stays admin-only."""
+        user = await self.find_user(email)
+        if user is None:
+            return False
+        user.money_access = on
+        await self.s.commit()
+        return True
+
+    async def has_money(self, user_id: uuid.UUID) -> bool:
+        user = await self.s.get(User, user_id)
+        return bool(user and (user.is_admin or user.money_access))
+
     async def people(self) -> list[dict]:
         """Everyone invited or signed up: invite status, last sign-in, holdings count, AI spend today."""
         spent = dict((await self.s.execute(

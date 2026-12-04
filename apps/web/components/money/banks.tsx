@@ -61,6 +61,30 @@ export function Banks({ initial }: { initial: MoneyStatus }) {
     setMsg(r.error ? { ok: false, text: r.error } : { ok: true, text: done });
   }
 
+  if (!s.can_connect) {
+    return (
+      <div className="grid max-w-2xl gap-4">
+        <p className="text-ink-muted">
+          {s.demo
+            ? "This demo account shows made-up accounts and transactions so you can try the Money page and ask the chat about spending. Connecting real banks is turned off here."
+            : "Connecting banks isn't available on this account."}
+        </p>
+        {s.items.length > 0 && (
+          <ul className="divide-y divide-rule border-y border-rule">
+            {s.items.map((i) => (
+              <li key={i.id} className="py-3">
+                <span className="font-medium">{i.institution}</span>
+                <span className="block text-sm text-ink-muted">
+                  {i.accounts.map((a) => `${a.name}${a.mask ? ` ••${a.mask}` : ""}`).join("; ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
   if (!s.available) {
     return <p className="max-w-2xl text-ink-muted">Bank connections aren&apos;t switched on yet: add your Plaid keys to the API&apos;s settings.</p>;
   }

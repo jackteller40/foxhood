@@ -5,7 +5,8 @@
     uv run python -m app.cli list-invites
     uv run python -m app.cli list-users
     uv run python -m app.cli make-admin you@gmail.com
-    uv run python -m app.cli seed-demo you@gmail.com --persona aggressive [--replace]
+    uv run python -m app.cli seed-demo you@gmail.com --persona aggressive [--replace] [--with-banks]
+    uv run python -m app.cli money-access demo@gmail.com [--off]
 """
 from __future__ import annotations
 
@@ -36,6 +37,15 @@ async def make_admin(email: str) -> None:
         print(f"{email} is now an admin." if ok else "No user with that email yet: sign in once first.")
 
 
+async def money_access(email: str, on: bool) -> None:
+    async with SessionLocal() as s:
+        ok = await AdminRepo(s).set_money_access(email, on)
+    if not ok:
+        print("No user with that email yet: sign in once first (or run seed-demo).")
+    else:
+        print(f"{email} {'can now see' if on else 'no longer sees'} the Money page (connecting real banks stays admin-only).")
+
+
 async def list_invites() -> None:
     async with SessionLocal() as s:
         for inv in await AdminRepo(s).list_invites():
@@ -51,7 +61,7 @@ async def list_users() -> None:
                   f"memories={u['memories']:<3} last login: {last}")
 
 
-async def seed_demo(email: str, persona: str, replace: bool) -> None:
+async def seed_demo(email: str, persona: str, replace: bool, with_banks: bool = False) -> None:
     demo = DEMO_USERS[PERSONAS[persona]]
     async with SessionLocal() as s:
         user = await AdminRepo(s).get_or_create_user(email)
@@ -73,6 +83,16 @@ async def seed_demo(email: str, persona: str, replace: bool) -> None:
             await repo.add_memory(m["kind"], m["content"], m["tags"], source_run_id="seed")
         print(f"Seeded {email} with the '{persona}' demo portfolio: {len(demo['holdings'])} lots, "
               f"{len(demo['watchlist'])} watchlist tickers, {len(demo['memories'])} memories (all synthetic).")
+        if with_banks:
+            from datetime import datetime
+            from zoneinfo import ZoneInfo
+
+            from money import demo as demo_banks
+
+            await AdminRepo(s).set_money_access(email)
+            n = await demo_banks.seed(repo, datetime.now(ZoneInfo("America/New_York")).date())
+            print(f"Added made-up bank data: checking, savings, two credit cards and {n} transactions over 12 months. "
+                  "It never touches Plaid and refreshes itself daily.")
 
 
 def main() -> None:
@@ -87,6 +107,11 @@ def main() -> None:
     sd.add_argument("email")
     sd.add_argument("--persona", choices=sorted(PERSONAS), default="aggressive")
     sd.add_argument("--replace", action="store_true", help="delete existing holdings/watchlist/memories first")
+    sd.add_argument("--with-banks", action="store_true",
+                    help="also add made-up bank and card data and turn on the Money page (no Plaid)")
+    ma = sub.add_parser("money-access")
+    ma.add_argument("email")
+    ma.add_argument("--off", action="store_true")
     a = p.parse_args()
 
     if a.cmd == "invite":
@@ -100,7 +125,9 @@ def main() -> None:
     elif a.cmd == "list-users":
         asyncio.run(list_users())
     elif a.cmd == "seed-demo":
-        asyncio.run(seed_demo(a.email, a.persona, a.replace))
+        asyncio.run(seed_demo(a.email, a.persona, a.replace, a.with_banks))
+    elif a.cmd == "money-access":
+        asyncio.run(money_access(a.email, not a.off))
 
 
 if __name__ == "__main__":
