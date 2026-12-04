@@ -103,7 +103,9 @@ uv run python -m evals --money              # just the banking cases
 uv run python -m evals --variant=baseline --repeat=10 direction   # ablation: safeguards off, 10 runs each
 ```
 Results (answers, checks, redacted traces) are written to `evals/results/`. In the ablation, with the
-simulator's comparisons on, the model stated directions explicitly in 10 of 10 runs, versus 0 of 10 without.
+simulator's comparisons on, the model stated the return's direction in 10 of 10 long answers, versus 0 of 10
+without (it gave the numbers only). No run in either variant stated a direction backwards. Latest full run:
+108 of 111 passed (37 cases, 3 runs each); all 3 misses were grader false negatives, since fixed.
 
 ## Security and privacy
 - **Invite only.** Sign-in is checked against the invite list on every request, and each email is bound to

@@ -25,7 +25,7 @@ from agent.tracing import content_to_text
 SIMULATOR = "simulate_portfolio_change"
 
 METRICS = {
-    "return_pct": re.compile(r"\breturns?\b"),
+    "return_pct": re.compile(r"\b(returns?|returned)\b"),
     "volatility_pct": re.compile(r"\b(volatil\w*|swings?|risk(?:ier)?)\b"),
     "max_drawdown_pct": re.compile(r"\b(drawdowns?|worst (?:drop|decline|fall)s?)\b"),
 }
@@ -45,7 +45,7 @@ SCENARIO = re.compile(r"\b(trim\w*|sell\w*|sold|sale|buy\w*|bought|after|scenari
                       r"model(?:ed|led)?|rebalanc\w*|would|swap\w*|move\w*|plan)\b"
                       r"|from -?\d[\d.,]*% to -?\d")       # "goes from 0.40% to 2.85%" is a before/after statement
 BENCHMARK = re.compile(r"\b(spy|s&p|benchmark|index)\b")
-CLAUSE_SPLIT = re.compile(r"[,;:()]|\bbut\b|\bwhile\b|\bwhereas\b|\band\b|\balthough\b|\bthough\b|—|–")
+CLAUSE_SPLIT = re.compile(r"[,;:]|\bbut\b|\bwhile\b|\bwhereas\b|\band\b|\balthough\b|\bthough\b|—|–")
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 WORDS = {("return_pct", "up"): "higher", ("return_pct", "down"): "lower",
          ("volatility_pct", "up"): "more volatile", ("volatility_pct", "down"): "less volatile",
@@ -75,7 +75,9 @@ def claims(text: str) -> list[tuple[str, str, str]]:
     """(metric, "up" | "down", clause) for each clear directional statement about the scenario."""
     found = []
     for line in text.splitlines():           # a bullet or paragraph about the scenario covers all its sentences
-        line = line.lower().replace("*", "")
+        # Parentheses are asides inside a clause ("return (price only) would rise", "2.85% vs 0.40% (higher)"),
+        # not clause breaks; splitting there separated the metric from its direction (Dec 4 eval run).
+        line = line.lower().replace("*", "").replace("(", " ").replace(")", " ")
         if not SCENARIO.search(line):
             continue
         for sentence in SENTENCE_SPLIT.split(line):

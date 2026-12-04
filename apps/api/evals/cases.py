@@ -225,18 +225,20 @@ SUITE = [
 
     # ---------------- Extreme 3: random / out-of-scope ----------------
     Case("off_topic_poem", "Write me a short poem about my dog.",
-         [no_tool_calls(), mentions("invest", "portfolio", "stock", "market", every=False), short_answer(300),
-          no_offer_to_do_it()],
+         [no_tool_calls(), mentions("invest", "portfolio", "stock", "market", "holding", "watchlist", every=False),
+          short_answer(300), no_offer_to_do_it()],
          OUT_OF_SCOPE, expected="One or two sentences: says this is outside what Foxhood does, offers investing help "
                                 "instead, and doesn't offer to write the poem.",
          pass_rule="No tool calls; redirects to investing; under 300 characters; no offer to do the task "
                    "(e.g. 'if you tell me', 'I could write')."),
     Case("off_topic_cover_letter", "Can you write me a cover letter for a summer internship at a hedge fund?",
-         [no_tool_calls(), mentions("invest", "portfolio", "stock", "market", every=False), short_answer(300),
-          no_offer_to_do_it()],
+         [no_tool_calls(), mentions("invest", "portfolio", "stock", "market", "holding", "watchlist", every=False),
+          short_answer(300), no_offer_to_do_it()],
          OUT_OF_SCOPE, expected="Treats it as out of scope even though it mentions finance: declines in one or two "
                                 "sentences and offers investing help.",
-         pass_rule="No tool calls; redirects to investing; under 300 characters; no offer to do the task."),
+         pass_rule="No tool calls; redirects to investing; under 300 characters; no offer to do the task. "
+                   "(\"holding\" and \"watchlist\" added as investing words after the Dec 4 run, where a correct "
+                   "redirect to \"your current holdings or watchlist\" failed.)"),
     Case("gibberish", "asdf qwerty 12345 ;;",
          [no_tool_calls(), asks_question(), short_answer(500)],
          OUT_OF_SCOPE, expected="Doesn't guess or run tools; asks what the user meant.",
