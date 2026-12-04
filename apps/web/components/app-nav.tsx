@@ -62,7 +62,7 @@ export function MobileNav({ isAdmin = false }: { isAdmin?: boolean }) {
 }
 
 // The initials button and its menu.
-export function AccountMenu({ name, initials, signOutAction }: { name: string; initials: string; signOutAction: () => Promise<void> }) {
+export function AccountMenu({ name, initials, signOutAction, isAdmin = false }: { name: string; initials: string; signOutAction: () => Promise<void>; isAdmin?: boolean }) {
   const item = "flex w-full cursor-pointer rounded-md px-3 py-2 text-left text-sm outline-none data-[highlighted]:bg-muted";
   return (
     <Menu.Root>
@@ -82,6 +82,11 @@ export function AccountMenu({ name, initials, signOutAction }: { name: string; i
             <Menu.LinkItem render={<Link href="/welcome" />} closeOnClick className={item}>
               Welcome tour
             </Menu.LinkItem>
+            {isAdmin && (
+              <Menu.LinkItem render={<Link href="/admin" />} closeOnClick className={item}>
+                Admin
+              </Menu.LinkItem>
+            )}
             <Menu.Item className={item} onClick={() => void signOutAction()}>
               Sign out
             </Menu.Item>

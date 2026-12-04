@@ -5,6 +5,8 @@ import { Watchlist } from "@/components/portfolio/watchlist";
 import { apiFetch } from "@/lib/api";
 import { money, moveColor, pct, type Holding, type PortfolioView, type WatchItem } from "@/lib/today";
 
+export const metadata = { title: "Portfolio" };
+
 async function get<T>(path: string): Promise<T | null> {
   try {
     const res = await apiFetch(path);

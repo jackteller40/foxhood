@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { type Person, People } from "@/components/admin/people";
 import { apiFetch } from "@/lib/api";
 
+export const metadata = { title: "Admin" };
+
 type Overview = { spent_today_usd: number; cap_total_usd: number; cap_user_usd: number; people: Person[] };
 type RunRow = {
   run_id: string; email: string | null; task: string | null; status: string | null; started_at: string;

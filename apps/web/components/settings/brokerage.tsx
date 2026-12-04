@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { inputClass } from "@/components/field";
 import { Button } from "@/components/ui/button";
@@ -39,12 +40,20 @@ function when(iso: string | null): string {
 
 // Read-only brokerage connections through SnapTrade: connect, sync, date what history can't, disconnect.
 export function Brokerage({ initial, justConnected }: { initial: BrokerageState; justConnected: boolean }) {
+  const router = useRouter();
   const [s, setS] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [dates, setDates] = useState<Record<string, string>>({});
   const [confirmAll, setConfirmAll] = useState(false);
   const synced = useRef(false);
+
+  async function forgetAll() {
+    await run("forget", "brokerage", "DELETE", undefined, "Removed every brokerage connection and the holdings it synced.");
+    const r = await call("brokerage", "GET");
+    if (r.data) setS(r.data);
+    router.refresh();
+  }
 
   async function run(label: string, path: string, method: "POST" | "DELETE", body?: unknown, done?: string) {
     setBusy(label);
@@ -169,7 +178,7 @@ export function Brokerage({ initial, justConnected }: { initial: BrokerageState;
             <span className="flex flex-wrap items-center gap-3">
               <span className="text-ink-muted">Remove every connection, delete your SnapTrade user and all synced holdings?</span>
               <button type="button" disabled={busy !== null} className="cursor-pointer font-semibold text-fox hover:text-fox-dark"
-                onClick={() => { setConfirmAll(false); void run("forget", "brokerage", "DELETE").then(() => window.location.reload()); }}>
+                onClick={() => { setConfirmAll(false); void forgetAll(); }}>
                 Remove everything
               </button>
               <button type="button" onClick={() => setConfirmAll(false)} className="cursor-pointer text-ink-muted hover:text-ink">Cancel</button>

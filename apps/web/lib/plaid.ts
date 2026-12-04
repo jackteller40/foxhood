@@ -1,8 +1,9 @@
 "use client";
 
 // Plaid Link (the bank sign-in widget), loaded from Plaid's CDN on first use.
-// OAuth banks (Chase, Bank of America, ...) leave the page and come back to /plaid-oauth, so the token and
-// what it was for are kept in sessionStorage until Link finishes there.
+// OAuth banks (Chase, Bank of America, ...) leave the page and come back to /plaid-oauth, sometimes in a new tab,
+// so the token and what it was for are kept in localStorage (for 30 minutes, Plaid's link token lifetime is 4 hours)
+// until Link finishes there.
 
 type LinkHandler = { open: () => void; exit: (opts?: { force: boolean }) => void; destroy: () => void };
 type PlaidGlobal = {
@@ -22,6 +23,7 @@ declare global {
 
 export type LinkMode = { kind: "new" } | { kind: "repair"; itemId: string };
 const STORE = "foxhood.plaid.link";
+const KEEP_MS = 30 * 60 * 1000;
 
 let loading: Promise<PlaidGlobal> | null = null;
 
@@ -43,7 +45,7 @@ function loadPlaid(): Promise<PlaidGlobal> {
 
 export function rememberLink(token: string, mode: LinkMode) {
   try {
-    sessionStorage.setItem(STORE, JSON.stringify({ token, mode }));
+    localStorage.setItem(STORE, JSON.stringify({ token, mode, at: Date.now() }));
   } catch {
     // private mode: OAuth banks then need a second try, everything else still works
   }
@@ -51,8 +53,14 @@ export function rememberLink(token: string, mode: LinkMode) {
 
 export function recallLink(): { token: string; mode: LinkMode } | null {
   try {
-    const raw = sessionStorage.getItem(STORE);
-    return raw ? JSON.parse(raw) : null;
+    const raw = localStorage.getItem(STORE);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { token: string; mode: LinkMode; at?: number };
+    if (!saved.at || Date.now() - saved.at > KEEP_MS) {
+      localStorage.removeItem(STORE);
+      return null;
+    }
+    return { token: saved.token, mode: saved.mode };
   } catch {
     return null;
   }
@@ -60,7 +68,7 @@ export function recallLink(): { token: string; mode: LinkMode } | null {
 
 export function forgetLink() {
   try {
-    sessionStorage.removeItem(STORE);
+    localStorage.removeItem(STORE);
   } catch {}
 }
 

@@ -9,6 +9,8 @@ import type { MoneyStatus } from "@/lib/money";
 import type { Settings } from "@/lib/today";
 import { signOutAction } from "../actions";
 
+export const metadata = { title: "Settings" };
+
 async function get<T>(path: string): Promise<T | null> {
   try {
     const res = await apiFetch(path);

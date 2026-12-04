@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { auth, signIn } from "@/auth";
 import { Wordmark } from "@/components/fox-mark";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,8 @@ import { Button } from "@/components/ui/button";
 export default async function Home({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   if (await auth()) redirect("/dashboard");
   const { error } = await searchParams;
+  // The API sleeps when nobody's used it for a while; start waking it now so the first page after sign-in is quick.
+  after(() => fetch(`${process.env.API_URL ?? "http://localhost:8000"}/health`, { cache: "no-store" }).catch(() => {}));
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[1200px] flex-col px-5 py-8 md:px-10">

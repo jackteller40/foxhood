@@ -6,7 +6,7 @@ import { apiFetch } from "@/lib/api";
 import type { BalanceRow, MoneyOverview, Spending } from "@/lib/money";
 import { localDate, money } from "@/lib/today";
 
-export const metadata = { title: "Money · Foxhood" };
+export const metadata = { title: "Money" };
 
 function Section({ id, title, children, note }: { id: string; title: string; children: React.ReactNode; note?: string }) {
   return (
@@ -86,7 +86,7 @@ export default async function MoneyPage() {
         <p className="max-w-xl text-ink-muted">
           Connect your checking, savings and credit cards to see cash, card debt, net worth and where your money goes.
         </p>
-        <Link href="/settings#s-banks" className="mt-4 inline-flex h-10 items-center rounded-lg bg-ink px-4 text-sm font-medium text-paper">
+        <Link href="/settings#s-banks" className="mt-4 inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/80">
           Connect a bank or card
         </Link>
       </main>

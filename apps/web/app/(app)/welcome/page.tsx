@@ -4,6 +4,8 @@ import { Welcome } from "@/components/welcome/welcome";
 import { apiFetch } from "@/lib/api";
 import type { Settings } from "@/lib/today";
 
+export const metadata = { title: "Welcome" };
+
 async function get<T>(path: string): Promise<T | null> {
   try {
     const res = await apiFetch(path);

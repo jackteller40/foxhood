@@ -1,6 +1,8 @@
 import { apiFetch } from "@/lib/api";
 import ChatApp, { type Thread, type Usage } from "./chat-app";
 
+export const metadata = { title: "Chat" };
+
 async function loadSidebar(): Promise<{ threads: Thread[]; usage: Usage | null }> {
   try {
     const [t, u] = await Promise.all([apiFetch("/threads"), apiFetch("/usage/today")]);

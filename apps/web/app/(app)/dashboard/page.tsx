@@ -10,6 +10,8 @@ import { apiFetch } from "@/lib/api";
 import { moveColor, money, pct, type Alert, type BriefPeek, type Earning, type History, type PortfolioView, type Settings } from "@/lib/today";
 import { verdict } from "@/lib/verdict";
 
+export const metadata = { title: "Today" };
+
 type Loaded<T> = { data: T | null; status: number | null }; // status null: the API couldn't be reached
 
 async function get<T>(path: string): Promise<Loaded<T>> {
@@ -31,16 +33,15 @@ function Notice({ children }: { children: React.ReactNode }) {
 }
 
 export default async function Today() {
-  const prefs = await get<Settings>("/me/settings");
-  if (prefs.data && !prefs.data.onboarded) redirect("/welcome");   // first visit: the tour first
-
-  const [portfolio, history, earnings, brief, alerts] = await Promise.all([
+  const [prefs, portfolio, history, earnings, brief, alerts] = await Promise.all([
+    get<Settings>("/me/settings"),
     get<PortfolioView>("/portfolio"),
     get<History>("/portfolio/history?range=1y"),
     get<{ earnings: Earning[] }>("/earnings/upcoming"),
     get<BriefPeek>("/briefs/today"),
     get<Alert[]>("/alerts"),
   ]);
+  if (prefs.data && !prefs.data.onboarded) redirect("/welcome");   // first visit: the tour first
 
   if (portfolio.status === null) return <Notice>Can&apos;t reach the Foxhood API. If you&apos;re running it locally, is uvicorn running on port 8000?</Notice>;
   if (portfolio.status === 503) return <Notice>Market data is unavailable right now. Try again in a few minutes.</Notice>;

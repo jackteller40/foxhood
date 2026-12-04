@@ -141,3 +141,12 @@
 .fx-markdown table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
 .fx-markdown th { text-align: left; font-weight: 600; border-bottom: 1px solid var(--color-rule-strong); padding: 0.4rem 0.75rem 0.4rem 0; }
 .fx-markdown td { border-bottom: 1px solid var(--color-rule); padding: 0.4rem 0.75rem 0.4rem 0; vertical-align: top; }
+
+/* Loading placeholders: fade in after a beat, so fast page loads don't flash them. */
+@keyframes fx-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fx-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.fx-loading { animation: fx-appear 0.2s ease 0.15s both; }
+.fx-block { background: var(--color-rule); border-radius: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .fx-block { animation: fx-breathe 1.6s ease-in-out infinite; }
+}

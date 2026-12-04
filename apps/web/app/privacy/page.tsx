@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Wordmark } from "@/components/fox-mark";
 
-export const metadata: Metadata = { title: "Privacy - Foxhood" };
+export const metadata: Metadata = { title: "Privacy" };
 
 const UPDATED = "December 3, 2026";
 const CONTACT = "tellerjack40@gmail.com";

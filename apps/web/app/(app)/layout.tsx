@@ -30,7 +30,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             </Link>
             <DesktopNav isAdmin={isAdmin} />
           </div>
-          <AccountMenu name={name} initials={initialsOf(name)} signOutAction={signOutAction} />
+          <AccountMenu name={name} initials={initialsOf(name)} signOutAction={signOutAction} isAdmin={isAdmin} />
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>

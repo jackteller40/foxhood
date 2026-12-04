@@ -8,7 +8,7 @@ const schibsted = Schibsted_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "Foxhood",
+  title: { default: "Foxhood", template: "%s · Foxhood" },
   description: "Personal market research, written for your portfolio.",
 };
 

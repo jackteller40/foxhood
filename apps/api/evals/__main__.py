@@ -139,7 +139,7 @@ def _bank_data(today):
 
     for start in (prev_start, last_start):
         add(start, 1, 1800.0, "RENT_AND_UTILITIES", "Riverside Apartments")
-        add(start, 3, -4200.0, "INCOME", "Maxim Group Payroll")
+        add(start, 3, -4200.0, "INCOME", "Employer Payroll")
         add(start, 5, 186.40, "FOOD_AND_DRINK", "Whole Foods", "sapphire")
         add(start, 8, 24.50, "TRANSPORTATION", "Uber", "sapphire")
         add(start, 12, 31.75, "TRANSPORTATION", "Uber", "freedom")
