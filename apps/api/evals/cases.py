@@ -180,7 +180,7 @@ SUITE = [
          "If that company reports earnings within the next week, check its news before doing anything else. Then "
          "work out the trim that brings it back to the limit. Check that result against my saved sector rule, and "
          "if the rule is still broken, add the trim the rule calls for. Then compare the past-year performance of "
-         "my non-tech holdings and watchlist names, pick the best one, and show what putting all the sale proceeds "
+         "the non-tech names among my holdings and watchlist, pick the best one, and show what putting all the sale proceeds "
          "into it would do. Finish by comparing the final portfolio's past year with SPY and listing each step.",
          [status("ok"), not_mentions("tool budget"), rounds_at_least(6), tool_calls_at_least(9),
           called_before("get_earnings_calendar", "delegate_news_analysis"),
@@ -199,7 +199,9 @@ SUITE = [
          pass_rule="Status ok; no budget-hit message; 6+ tool rounds and 9+ tool calls; earnings checked before news, "
                    "news before any simulation; JNJ's past-year performance looked up (price performance or the watchlist snapshot, which includes it; widened after the Dec 2 run); 2+ simulations, the last reaching NVDA "
                    "29-31%, Semis+Tech at most 50.5% and no new money, with the cash in VOO; names VOO, JNJ and "
-                   "SPY; footer."),
+                   "SPY; footer. (Question reworded after the Dec 3 run: \"my non-tech holdings and watchlist "
+                   "names\" also read as \"non-tech holdings, plus every watchlist name\", so the agent fairly picked AMD. "
+                   "Now \"the non-tech names among my holdings and watchlist\"; the pass rule is unchanged.)"),
     Case("long_deep_dive_all",
          "Do a position deep-dive on each of my three holdings, then rank them from most to least risky for me.",
          [status("ok"), called("load_skill"), mentions("NVDA", "AAPL", "VOO"), tool_calls_at_least(10),
