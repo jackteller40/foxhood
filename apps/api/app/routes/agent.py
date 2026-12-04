@@ -1,4 +1,4 @@
-"""Chat, approvals, briefs, threads and usage. Runs stream back as server-sent events (see app/runs.py):
+"""Chat, approvals, briefs, threads, traces and usage. Runs stream back as server-sent events (see app/runs.py):
 token, tool_start, tool_end, denied, approval_required, done / error (and brief, for briefs)."""
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, HumanMessage
+from sqlalchemy import select
 
 from agent.briefs import get_or_create_brief
 from agent.runner import arun_agent, check_thread, delete_thread, get_thread_state
@@ -26,6 +27,7 @@ from app.schemas import (
 )
 from app.settings import settings
 from core.market_clock import ET, current_brief_slot
+from db.models import Usage
 from db.repo import AdminRepo, UserRepo
 
 router = APIRouter()
@@ -157,6 +159,47 @@ async def peek_todays_brief(repo: RepoDep) -> dict:
 @router.get("/briefs", response_model=list[BriefOut])
 async def list_briefs(repo: RepoDep, limit: int = 30) -> list[BriefOut]:
     return [BriefOut.model_validate(b) for b in await repo.list_briefs(limit=min(max(limit, 1), 100))]
+
+
+# ---- traces: how one answer was produced (your own runs only) ----
+_STEP_KINDS = {"tool": "Tool", "mcp": "MCP tool", "subagent": "Subagent", "skill": "Skill", "memory": "Memory",
+               "permission": "Permission", "check": "Direction check", "error": "Error", "llm": "Model"}
+
+
+def _step(e: dict) -> dict:
+    out = e.get("output") or {}
+    step = {"id": e["run_id"], "parent": e.get("parent_run_id"), "kind": e["event_type"],
+            "label": _STEP_KINDS.get(e["event_type"], e["event_type"]), "name": e["name"], "status": e["status"],
+            "ms": e.get("duration_ms"), "input": e.get("input"), "output": e.get("output"), "error": e.get("error")}
+    if e["event_type"] == "llm" and isinstance(out, dict):
+        calls = [c.get("name") for c in out.get("tool_calls") or []]
+        step["summary"] = f"Decided to call {', '.join(calls)}" if calls else "Wrote the answer"
+        step["tokens"] = (out.get("usage") or {}).get("total_tokens")
+        step["input"] = None                      # the whole prompt; the steps around it already show what it saw
+    return step
+
+
+@router.get("/runs/{run_id}/trace")
+async def run_trace(run_id: str, repo: RepoDep, session: SessionDep) -> dict:
+    """The recorded trace of one of your own agent runs: every model call, tool call, permission decision and
+    check, in order, with timing and cost. Inputs and outputs were redacted when saved."""
+    events = await repo.get_run_events(run_id)          # NotFound (404) unless it's this user's run
+    root = next((e for e in events if e["event_type"] == "run" and e["run_id"] == run_id), None)
+    rows = (await session.execute(select(Usage.input_tokens, Usage.output_tokens, Usage.cost_usd)
+                                  .where(Usage.user_id == repo.user_id, Usage.run_id == run_id))).all()
+    steps = [_step(e) for e in events if e["event_type"] != "run"]
+    counts: dict[str, int] = {}
+    for s in steps:
+        counts[s["kind"]] = counts.get(s["kind"], 0) + 1
+    return {
+        "run_id": run_id, "status": root["status"] if root else "unknown",
+        "resumes_run_id": root.get("parent_run_id") if root else None,
+        "started_at": root["started_at"] if root else events[0]["started_at"],
+        "seconds": round((root.get("duration_ms") or 0) / 1000, 1) if root else None,
+        "tokens_in": sum(r[0] for r in rows), "tokens_out": sum(r[1] for r in rows),
+        "cost_usd": round(float(sum(r[2] for r in rows)), 4),
+        "counts": counts, "steps": steps,
+    }
 
 
 # ---- usage ----

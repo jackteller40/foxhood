@@ -142,3 +142,31 @@ def test_call_cost():
     assert call_cost("claude-haiku-5-5-20261007", 150_000, 1_000) == Decimal("0.077500")   # >100K prompt: 5x
     assert call_cost("claude-haiku-5-5", 10_000, 0, cache_read=8_000) == Decimal("0.000280")
     assert call_cost("some-unknown-model", 10_000, 500) == Decimal(0)
+
+
+async def test_trace_of_your_own_run(client, signed_in, script):
+    """The chat's "How I got this answer" panel: every step of a run, in order, with cost. Owner only."""
+    headers, _ = await signed_in()
+    script(say("", ("remember", {"content": "Holds for 5+ years"})), say("Saved."))
+    evs = events(await client.post("/chat", json={"message": "Remember I hold for 5+ years"}, headers=headers))
+    ask = next(e for e in evs if e["type"] == "approval_required")
+    trace = (await client.get(f"/runs/{ask['run_id']}/trace", headers=headers)).json()
+    assert trace["status"] == "paused"
+    kinds = [s["kind"] for s in trace["steps"]]
+    assert kinds[0] == "llm" and "permission" in kinds
+    model_step = trace["steps"][0]
+    assert model_step["summary"] == "Decided to call remember" and model_step["input"] is None
+    perm = next(s for s in trace["steps"] if s["kind"] == "permission")
+    assert perm["name"] == "remember" and perm["status"] == "pending"
+
+    ok = events(await client.post(f"/threads/{ask['thread_id']}/approve", headers=headers,
+                                  json={"decisions": {ask["requests"][0]["id"]: {"approved": True}},
+                                        "run_id": ask["run_id"]}))
+    resumed = (await client.get(f"/runs/{ok[-1]['run_id']}/trace", headers=headers)).json()
+    assert resumed["status"] == "ok" and resumed["resumes_run_id"] == ask["run_id"]
+    assert any(s["kind"] == "memory" and s["name"] == "remember" for s in resumed["steps"])
+    assert resumed["steps"][-1]["summary"] == "Wrote the answer"
+
+    other, _ = await signed_in()
+    assert (await client.get(f"/runs/{ask['run_id']}/trace", headers=other)).status_code == 404
+    assert (await client.get("/runs/not-a-run/trace", headers=headers)).status_code == 404

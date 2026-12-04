@@ -3,13 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Ban, Check, LoaderCircle } from "lucide-react";
+import { TracePanel } from "@/components/chat/trace-panel";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { type AgentEvent, type ApprovalRequest, errorMessage, readEvents } from "@/lib/stream";
 
 export type Thread = { id: string; title: string; last_active_at: string };
 type Activity = { id: string; label: string; status: "running" | "ok" | "error" | "denied" };
-type Message = { role: "user" | "assistant"; text: string; activity?: Activity[] };
+type Message = { role: "user" | "assistant"; text: string; activity?: Activity[]; runId?: string };
 export type Usage = { spent_usd: number; cap_usd: number };
 
 const API = "/api/foxhood";
@@ -34,6 +35,9 @@ const TOOL_LABELS: Record<string, string> = {
   submit_trade_order: "Placing a trade",
   get_earnings_calendar: "Checking earnings dates",
   simulate_portfolio_change: "Running the what-if",
+  get_cash_and_debt: "Checking your cash and cards",
+  get_spending: "Adding up your spending",
+  search_transactions: "Searching your transactions",
 };
 const label = (name: string) => TOOL_LABELS[name] ?? name;
 
@@ -131,11 +135,13 @@ export default function ChatApp({ initialThreads, initialUsage, initialQuestion 
         break;
       case "approval_required":
         setThreadId(e.thread_id);
+        updateLast((m) => ({ ...m, runId: e.run_id }));
         setPending({ runId: e.run_id, requests: e.requests });
         break;
       case "done":
         setThreadId(e.thread_id);
         if (e.status === "ok" && e.answer) updateLast((m) => ({ ...m, text: e.answer })); // the saved final answer
+        if (e.run_id) updateLast((m) => ({ ...m, runId: e.run_id }));
         break;
       case "error":
         setError(e.message);
@@ -290,6 +296,7 @@ export default function ChatApp({ initialThreads, initialUsage, initialQuestion 
                   ) : busy && i === messages.length - 1 ? (
                     <p className="text-ink-muted">Thinking…</p>
                   ) : null}
+                  {m.role === "assistant" && m.runId && !(busy && i === messages.length - 1) && <TracePanel runId={m.runId} />}
                 </div>
               </div>
             ))}

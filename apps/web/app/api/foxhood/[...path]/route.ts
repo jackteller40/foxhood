@@ -15,6 +15,7 @@ const ALLOWED_PATHS = [
   "brokerage", "brokerage/connect", "brokerage/sync", "brokerage/dates", "brokerage/connections/*",
   "money/status", "money/link-token", "money/items", "money/items/*", "money/items/*/repaired", "money/sync",
   "money/overview", "money/transactions",
+  "runs/*/trace",
   "admin/overview", "admin/runs", "admin/jobs", "admin/invites", "admin/invites/revoke",
 ];
 const ALLOWED = new RegExp(`^(${ALLOWED_PATHS.map((p) => p.replaceAll("*", "[^/]+")).join("|")})$`);
