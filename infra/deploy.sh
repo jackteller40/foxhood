@@ -13,8 +13,11 @@ echo "Deploying $TAG to $PROJECT"
 echo "== Building images (takes a few minutes the first time) =="
 if [[ "${USE_DOCKER:-}" == "1" ]]; then   # GitHub Actions: build on the runner and push
   gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
-  docker build -t "$REPO/api:$TAG" apps/api && docker push "$REPO/api:$TAG"
-  docker build -t "$REPO/web:$TAG" apps/web && docker push "$REPO/web:$TAG"
+  # One command per line: with `set -e`, a failure inside `a && b` doesn't stop the script.
+  docker build -t "$REPO/api:$TAG" apps/api
+  docker push "$REPO/api:$TAG"
+  docker build -t "$REPO/web:$TAG" apps/web
+  docker push "$REPO/web:$TAG"
 else                                      # your laptop: Cloud Build builds it, no Docker needed
   gcloud builds submit apps/api --tag "$REPO/api:$TAG" --quiet
   gcloud builds submit apps/web --tag "$REPO/web:$TAG" --quiet
