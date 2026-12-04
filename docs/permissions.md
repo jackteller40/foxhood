@@ -7,7 +7,7 @@ changed without touching code.
 ## Decisions
 | Decision | Effect | Tools |
 |---|---|---|
-| **allow** | Runs immediately | Read-only tools: portfolio, positions, watchlist snapshot, price performance, company profile, recall_memory, load_skill, news subagent, MCP macro tools |
+| **allow** | Runs immediately | Read-only tools: portfolio, positions, watchlist snapshot, price performance, company profile, earnings calendar, what-if simulator (hypothetical only), recall_memory, load_skill, news subagent, MCP macro tools, and the banking reads (`get_cash_and_debt`, `get_spending`, `search_transactions`), which are only registered for accounts with money access |
 | **ask** | Run pauses; the user must approve or reject | add_to_watchlist, remove_from_watchlist, add_holding, remember |
 | **deny** | Never runs; the agent is told why | submit_trade_order (research-only app), plus any tool not listed (default: deny) |
 
@@ -21,12 +21,13 @@ changed without touching code.
    "ask" becomes "deny".
 4. **Ask list**, then **allow list**, then the **default** (deny).
 
-A per-run budget of 40 main-agent tool calls is also enforced; calls over budget are denied.
+A per-run budget of 40 main-agent tool calls is also enforced; calls over budget are denied. Separately,
+the graph stops after 15 rounds of tool calls (`MAX_TOOL_ROUNDS` in `agent/graph.py`) and answers with what it has.
 
 ## How approval works
-The `approval` node calls LangGraph's `interrupt()`. The run's state is saved to
-`checkpoints.db` (SQLite checkpointer) and the run returns `status="paused"` with the pending
-requests. The app shows Approve / Reject; the run then resumes from the same point via
+The `approval` node calls LangGraph's `interrupt()`. The run's state is saved by the Postgres
+checkpointer (`agent/checkpoint.py`, every blob AES-GCM encrypted with the app's data keys) and the run
+returns `status="paused"` with the pending requests. The app shows Approve / Reject; the run then resumes from the same point via
 `Command(resume=...)` in a new linked run (its `parent_run_id` is the paused run).
 Approved calls execute; rejected ones return "NOT APPROVED" to the model, which must tell the user.
 

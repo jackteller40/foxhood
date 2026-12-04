@@ -4,7 +4,7 @@ The run itself is a background task that feeds events into a queue; the HTTP res
 from that queue. If the browser disconnects, the response stops but the run finishes anyway, so a
 thread is never left half-saved and the answer is waiting when the user comes back.
 
-Note: the one-run-per-user lock lives in this process. Production runs a single API instance (M7)."""
+Note: the one-run-per-user lock lives in this process, which is enough while the API runs as one instance."""
 from __future__ import annotations
 
 import asyncio

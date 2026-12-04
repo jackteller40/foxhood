@@ -21,7 +21,7 @@ allow:                   # read-only: run without asking
   - get_macro_snapshot
   - get_series
   - get_upcoming_releases
-  - get_cash_and_debt           # owner-only banking reads (registered only for the admin account)
+  - get_cash_and_debt           # banking reads (registered only for accounts with money access)
   - get_spending
   - search_transactions
 

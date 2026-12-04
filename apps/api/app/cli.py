@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 
-from db.demo_data import DEMO_USERS  # the POC's synthetic personas (moves into db/ in M2)
+from db.demo_data import DEMO_USERS  # synthetic demo personas
 from db.repo import AdminRepo, UserRepo
 from db.session import SessionLocal
 

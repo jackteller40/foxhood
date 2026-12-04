@@ -1,11 +1,11 @@
-"""Run from the repo root:  python -m tests.smoke_mcp
+"""Run from apps/api:  uv run python -m scripts.smoke_mcp
 Connects to our MCP server exactly the way the agent will (langchain-mcp-adapters, stdio)."""
 from __future__ import annotations
 
+import asyncio
 import time
 
 from agent.mcp_client import get_mcp_client
-from core.async_utils import run_sync
 
 
 async def main():
@@ -38,5 +38,5 @@ async def main():
 
 
 if __name__ == "__main__":
-    run_sync(main())
+    asyncio.run(main())
     

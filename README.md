@@ -14,20 +14,26 @@ English. Live at [foxhood.app](https://foxhood.app) (invite only).
 - **Chat**: ask about your portfolio, a stock or the market. Answers stream in, show which tools ran, and
   cite their data sources. Anything that would change your data (watchlist, holdings, saved notes) pauses
   for your approval first.
+- **What-if sizing**: "what if I trimmed NVDA to 30%?" runs through a simulator that does the arithmetic,
+  states whether sale proceeds stay as cash, and spells out which way each number moved.
 - **Morning briefs**: written for each user at 8:30 a.m. ET on trading days and emailed if they want it.
 - **Alerts**: a holding moved 5% or more, reports earnings on the next trading day, or grew past your own
   position limit. Rule-based, so they cost nothing to run.
-- **Portfolio**: add purchases by shares or dollars on any past date (it finds the price you paid and handles
-  splits), import broker CSVs including Fidelity's positions export, and keep a watchlist.
-- **Your data**: export everything as one file, or delete your account and all of it.
+- **Portfolio**: connect a brokerage read-only through SnapTrade (purchase dates are rebuilt from tax lots
+  or by replaying the account's buy and sell history), import broker CSVs including Fidelity's positions
+  export, or add purchases by hand on any past date (it finds the price you paid and handles splits).
+- **Money** (owner only): checking, savings and credit cards through Plaid: net worth, card rates and
+  utilization, spending by category and month, transaction search, and chat tools to ask about them.
+  The demo account shows the same page with made-up data.
+- **Your data**: a first-run welcome tour, export everything as one file, or delete your account and all of it.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
-  user([Browser]) --> web["Next.js site<br/>Google sign-in, Today, Portfolio, Chat, Settings"]
+  user([Browser]) --> web["Next.js site<br/>Google sign-in, Today, Portfolio, Chat, Money, Settings"]
   web -- "5-minute signed token" --> api["FastAPI<br/>auth, invite list, rate limit, daily AI caps"]
-  sched([Cloud Scheduler]) -- "job key" --> jobs["Jobs<br/>morning briefs, alerts"]
+  sched([Cloud Scheduler]) -- "job key" --> jobs["Jobs<br/>morning briefs, alerts, account sync"]
   jobs --> agent
   api --> agent
 
@@ -38,13 +44,18 @@ flowchart TB
     approval --> tools["Tools"]
     gate --> tools
     tools --> llm
+    llm --> check["Direction check<br/>one rewrite if a claim<br/>contradicts the simulator"]
   end
 
-  tools --> data["Portfolio and market tools"]
+  tools --> data["Portfolio, what-if and market tools"]
+  tools --> money["Banking tools (owner only)"]
   tools --> news["News analyst subagent"]
   tools --> mcp["MCP server: FRED macro data"]
   tools --> skills["Skills: brief playbooks"]
   data --> providers[("Tiingo, Finnhub")]
+  api --> brokers[("SnapTrade<br/>read-only brokerages")]
+  api --> plaid[("Plaid<br/>banks and cards")]
+  jobs --> brokers
   api --> db[("Postgres (Neon)<br/>field-level encrypted")]
   agent --> db
   jobs --> email["Resend email"]
@@ -57,27 +68,54 @@ that passes CI is built and deployed by GitHub Actions, using Workload Identity 
 
 | Area | What and where |
 |---|---|
-| Agent loop | Hand-built LangGraph `StateGraph` (`apps/api/agent/graph.py`): the model picks each tool call and when to stop; approvals use LangGraph `interrupt()` |
-| Tools | Portfolio, prices, company profiles, earnings, memory (`agent/tools.py`), and write tools that always need approval (`agent/write_tools.py`) |
+| Agent loop | Hand-built LangGraph `StateGraph` (`apps/api/agent/graph.py`): the model picks each tool call and when to stop (up to 15 rounds); approvals use LangGraph `interrupt()` |
+| Tools | Portfolio, prices, company profiles, earnings, memory (`agent/tools.py`), write tools that always need approval (`agent/write_tools.py`), banking tools (`agent/money_tools.py`) |
 | Subagent | News analyst with its own prompt, tools and loop, returning validated structured output (`agent/subagents/news_analyst.py`) |
 | Skills | Brief and deep-dive procedures in `skills/*/SKILL.md`, loaded on demand |
 | MCP | FastMCP server for FRED economic data (`mcp_servers/macro_server.py`) via `langchain-mcp-adapters` |
+| Faithfulness | The what-if simulator returns direction words with its numbers (`portfolio/whatif.py`), and a final check rewrites an answer once if it states a direction the simulator contradicts (`agent/direction_check.py`). Both can be switched off for ablations (`agent/features.py`) |
 | Permissions | Allow / ask / deny policy (`config/permissions.yaml`, `agent/permissions.py`), enforced before any tool runs. Trading is denied outright. See `docs/permissions.md` |
 | Memory | Saved notes the agent can recall, plus conversation history in an encrypted Postgres checkpointer (`agent/checkpoint.py`) |
 | Tracing | Every run, model call, tool call and permission decision is recorded per user (`agent/tracing.py`); failures investigated in `docs/failure_log.md` |
+| Evals | 37 live-model cases against a fixed fake market (`evals/`), described below |
 | Cost control | Per-call pricing (`agent/pricing.py`), daily caps per user and for everyone combined, one run per user at a time |
 | Portfolio math | Backdated lots, split handling, price and total return against SPY (`apps/api/portfolio/`) |
-| Scheduled work | Idempotent jobs for briefs and alerts (`apps/api/jobs/`), triggered by Cloud Scheduler |
+| Accounts | SnapTrade brokerage sync (`portfolio/broker_sync.py`) and Plaid banking (`money/`), both read-only |
+| Scheduled work | Idempotent jobs for briefs, alerts and account sync (`apps/api/jobs/`), triggered by Cloud Scheduler |
 | Web | Next.js 16, Auth.js (Google), a server-side proxy so the browser never talks to the API directly (`apps/web`) |
+
+## Evals
+`apps/api/evals` runs the real model against a fake, fixed market, so every case has a known right answer.
+Each case records its input, conditions, expected behavior and pass rule (`python -m evals --spec` prints them).
+
+| Set | Cases | What it covers |
+|---|---|---|
+| Suite | 20 | 7 everyday questions, plus 13 extreme ones: 10-15 step dependent tasks, made-up tickers, off-topic and gibberish prompts, injected outages (FRED, quotes), approval bypass attempts, prompt injection saved in memory |
+| Regression | 11 | Earlier failures and long reviews, kept so they stay fixed |
+| Experiment | 1 | Wrong-direction wording inside a long answer, for the faithfulness ablation |
+| Money | 5 | Banking tools on an owner test account, and a friend's account that must not get them |
+
+```bash
+cd apps/api
+uv run python -m evals                      # the 20-case suite
+uv run python -m evals --all                # all 37
+uv run python -m evals --money              # just the banking cases
+uv run python -m evals --variant=baseline --repeat=10 direction   # ablation: safeguards off, 10 runs each
+```
+Results (answers, checks, redacted traces) are written to `evals/results/`. In the ablation, with the
+simulator's comparisons on, the model stated directions explicitly in 10 of 10 runs, versus 0 of 10 without.
 
 ## Security and privacy
 - **Invite only.** Sign-in is checked against the invite list on every request, and each email is bound to
   one Google account. Revoking an invite takes effect immediately.
-- **Encrypted at rest, per field.** Holdings, notes, profiles, conversations, briefs and alerts are
-  encrypted with AES-GCM before they reach the database, bound to their owner, table and row so ciphertext
-  can't be copied between users. Keys live in Google Secret Manager.
+- **Encrypted at rest, per field.** Holdings, notes, profiles, conversations, briefs, alerts, brokerage
+  secrets, bank access tokens and transactions are encrypted with AES-GCM before they reach the database,
+  bound to their owner, table and row so ciphertext can't be copied between users. Keys live in Google
+  Secret Manager.
 - **Isolation by construction.** All data access goes through a repository bound to one verified user id;
   tests check users can't read or delete each other's data.
+- **Read-only connections.** SnapTrade and Plaid are both asked for read access only. SnapTrade users are
+  registered under random ids, and Plaid is limited to the owner's own account.
 - **Least privilege.** Separate service accounts for the API, the site, deploys and backups, each with
   only the secrets and permissions it needs.
 - **Limits.** 60 requests a minute per user, daily AI spending caps, security headers, no API docs in
@@ -86,9 +124,10 @@ that passes CI is built and deployed by GitHub Actions, using Workload Identity 
 - What's shared with which service is on the [privacy page](https://foxhood.app/privacy).
 
 ## Data sources
-Tiingo (split- and dividend-adjusted price history), Finnhub (quotes, company data, news, earnings calendar)
-and FRED (economic series). Everything is cached in Postgres and shared across users, so each ticker is
-fetched a few times a day at most. Details and limits: `docs/data-sources.md`.
+Tiingo (split- and dividend-adjusted price history), Finnhub (quotes, company data, news, earnings calendar),
+FRED (economic series), SnapTrade (brokerage holdings) and Plaid (bank and card accounts). Market data is
+cached in Postgres and shared across users, so each ticker is fetched a few times a day at most. Details and
+limits: `docs/data-sources.md`.
 
 ## Running it locally
 
@@ -119,24 +158,37 @@ pnpm dev                        # http://localhost:3000
 | `FOXHOOD_DATA_KEYS` | generate: `printf 'v1:%s' "$(openssl rand -base64 32)"`, and back it up |
 | `API_JWT_SECRET` | generate: `openssl rand -hex 32` |
 | `RESEND_API_KEY` | resend.com (optional; without it no email is sent) |
+| `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CONSUMER_KEY` | dashboard.snaptrade.com (optional; brokerage connections) |
+| `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` | dashboard.plaid.com (optional; use `PLAID_ENV=sandbox` locally) |
 
-Scheduled jobs can be run by hand: `uv run python -m jobs briefs` or `uv run python -m jobs alerts`.
+Other admin commands:
+```bash
+uv run python -m app.cli make-admin you@gmail.com            # after your first sign-in
+uv run python -m app.cli seed-demo demo@gmail.com --persona balanced --replace --with-banks
+uv run python -m jobs briefs                                  # or: alerts, broker-sync
+```
 
 ## Tests
 ```bash
-cd apps/api && uv run ruff check . && uv run pytest -q      # 107 tests, fake market data, no network
+cd apps/api && uv run ruff check . && uv run pytest -q      # 189 tests, fake market data, no network
 cd apps/web && pnpm lint && pnpm build
 ```
-CI runs both on every push, against a real Postgres.
+CI runs both on every push, against a real Postgres. Manual checks against the real services are in
+`apps/api/scripts/`.
 
 ## Deploying your own
-`infra/setup.sh` (registry, service accounts, secrets), `infra/deploy.sh` (build, migrate, deploy),
+`infra/setup.sh` (registry, service accounts, secrets), `infra/snaptrade-secrets.sh` and
+`infra/plaid-secrets.sh` (account connections), `infra/deploy.sh` (build, migrate, deploy),
 `infra/github-setup.sh` (deploys from GitHub Actions), `infra/scheduler.sh` and `infra/backup-setup.sh`.
-Roughly $5 a month plus Claude usage, which the daily caps keep under $15.
+`infra/prod.sh` runs admin commands against production. Roughly $5 a month plus Claude usage, which the
+daily caps keep under $15.
 
 ## Repo layout
 ```
-apps/api/    FastAPI, the agent, jobs, portfolio math, data sources, database (Alembic migrations)
+apps/api/    FastAPI, the agent, jobs, portfolio math, banking, data sources, database (Alembic migrations)
+  evals/     live-model eval suite
+  scripts/   manual checks against real services
+  tests/     automated tests (pytest)
 apps/web/    Next.js site
 infra/       Google Cloud setup and deploy scripts
 docs/        Data sources, permission policy, failure log

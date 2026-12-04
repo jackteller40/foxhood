@@ -160,7 +160,7 @@ def thread_title(text: str | None, limit: int = 60) -> str:
     return (t[:limit].rsplit(" ", 1)[0] or t[:limit]) + "…"
 
 
-# ---------- memory keyword search (same scoring as the POC) ----------
+# ---------- memory keyword search ----------
 _STOPWORDS = {"the", "and", "for", "are", "any", "you", "your", "with", "that", "this", "what", "how",
               "should", "can", "about", "too", "was", "but", "not", "have", "has", "from", "into", "good"}
 
@@ -684,7 +684,7 @@ class UserRepo:
     
     # ---- account ----
     async def export(self) -> dict:
-        """Everything stored about this user, decrypted. (Briefs and traces join this in M2.)"""
+        """Everything stored about this user, decrypted. Run traces (operational logs) aren't included."""
         return _plain({
             "exported_at": utcnow(),
             "profile": await self.get_profile(),

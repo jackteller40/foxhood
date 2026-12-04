@@ -1,7 +1,7 @@
 """One real Claude conversation through the agent, to check what the fake-model tests can't:
 live token streaming, real token costs, and the shared news cache. Costs about 1-2 cents.
 
-    uv run python -m tests.smoke_live
+    uv run python -m scripts.smoke_live
 
 Run 1 should research the news (from_cache: []); run 2 asks again in a new thread and should get
 the same analysis instantly from the shared cache (from_cache: ['AAPL'])."""

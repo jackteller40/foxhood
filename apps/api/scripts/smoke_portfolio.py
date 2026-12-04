@@ -1,4 +1,4 @@
-"""Run from the repo root:  python -m tests.smoke_portfolio"""
+"""Run from apps/api:  uv run python -m scripts.smoke_portfolio"""
 from __future__ import annotations
 
 from datetime import date, timedelta

@@ -3,9 +3,9 @@ input and result (skills, MCP and the subagent included), permission checks, and
 Costs about 1-2 cents.
 
     uv run python -m app.cli seed-demo smoke-test@foxhood.local --persona aggressive --replace   # once
-    uv run python -m tests.show_trace
-    uv run python -m tests.show_trace "your own question"
-    uv run python -m tests.show_trace --save "your own question"   # also write the trace to evals/results/
+    uv run python -m scripts.show_trace
+    uv run python -m scripts.show_trace "your own question"
+    uv run python -m scripts.show_trace --save "your own question"   # also write the trace to evals/results/
 
 The saved file holds the same redacted events that are stored in the database.
 """

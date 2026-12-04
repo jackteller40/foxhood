@@ -1,6 +1,6 @@
 """Live check of the market-data layer against the real Tiingo and Finnhub APIs (about 10 calls).
 
-    uv run python -m tests.smoke_market
+    uv run python -m scripts.smoke_market
 
 Clears the shared market cache first so every number comes fresh from the providers."""
 from __future__ import annotations

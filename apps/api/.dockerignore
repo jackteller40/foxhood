@@ -5,6 +5,7 @@
 .env
 .env.*
 tests
+scripts
 *.db
 *.sqlite*
 evals
