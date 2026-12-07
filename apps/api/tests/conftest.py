@@ -23,6 +23,7 @@ os.environ["SNAPTRADE_CLIENT_ID"] = ""       # tests never reach SnapTrade, even
 os.environ["SNAPTRADE_CONSUMER_KEY"] = ""
 os.environ["PLAID_CLIENT_ID"] = ""            # nor Plaid
 os.environ["PLAID_SECRET"] = ""
+os.environ["TYPESAFE_API_KEY"] = ""          # nor TypeSafe (the Jev tool router); tests inject a fake
 
 API_ROOT = Path(__file__).resolve().parent.parent
 

@@ -4,7 +4,7 @@ import { Wordmark } from "@/components/fox-mark";
 
 export const metadata: Metadata = { title: "Privacy" };
 
-const UPDATED = "December 3, 2026";
+const UPDATED = "December 7, 2026";
 const CONTACT = "tellerjack40@gmail.com";
 
 function H({ children }: { children: React.ReactNode }) {
@@ -64,6 +64,11 @@ export default function PrivacyPage() {
             <strong className="font-semibold">Plaid</strong> connects bank and credit card accounts, and only for the person who runs
             Foxhood, on his own account. It isn&apos;t offered to anyone else, so Foxhood never sees your bank accounts,
             cards or spending.
+          </li>
+          <li>
+            <strong className="font-semibold">TypeSafe</strong> (its Jev model) reads the words of your chat question, and
+            your earlier questions in that conversation, to decide which of Foxhood&apos;s tools might help. It never
+            receives your holdings, notes, bank data or Foxhood&apos;s answers.
           </li>
           <li>
             <strong className="font-semibold">Resend</strong> sends brief and alert emails if you have them turned on. It receives your email address and

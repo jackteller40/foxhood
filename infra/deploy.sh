@@ -28,9 +28,10 @@ FINNHUB_API_KEY=finnhub-api-key:latest,TIINGO_API_KEY=tiingo-api-key:latest,RESE
 DATABASE_URL=database-url:latest,FOXHOOD_DATA_KEYS=foxhood-data-keys:latest,API_JWT_SECRET=api-jwt-secret:latest,\
 JOBS_SECRET=jobs-secret:latest,\
 SNAPTRADE_CLIENT_ID=snaptrade-client-id:latest,SNAPTRADE_CONSUMER_KEY=snaptrade-consumer-key:latest,\
-PLAID_CLIENT_ID=plaid-client-id:latest,PLAID_SECRET=plaid-secret:latest"
-# (The SnapTrade and Plaid secrets come from infra/snaptrade-secrets.sh and infra/plaid-secrets.sh, which must
-#  run before the first deploy that lists them.)
+PLAID_CLIENT_ID=plaid-client-id:latest,PLAID_SECRET=plaid-secret:latest,\
+TYPESAFE_API_KEY=typesafe-api-key:latest"
+# (The SnapTrade, Plaid and TypeSafe secrets come from infra/snaptrade-secrets.sh, infra/plaid-secrets.sh and
+#  infra/typesafe-secret.sh, which must run before the first deploy that lists them.)
 
 echo "== Migrating the database =="
 gcloud run jobs deploy foxhood-migrate --image "$REPO/api:$TAG" --region "$REGION" --quiet \

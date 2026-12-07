@@ -38,9 +38,10 @@ const NOUNS: Record<string, [string, string]> = {
   memory: ["memory lookup", "memory steps"],
   permission: ["permission decision", "permission decisions"],
   check: ["answer check", "answer checks"],
+  router: ["tool routing step", "tool routing steps"],
   error: ["error", "errors"],
 };
-const ORDER = ["llm", "tool", "mcp", "subagent", "skill", "memory", "permission", "check", "error"];
+const ORDER = ["router", "llm", "tool", "mcp", "subagent", "skill", "memory", "permission", "check", "error"];
 
 function plain(v: unknown): string {
   if (v == null) return "";
@@ -55,7 +56,7 @@ function plain(v: unknown): string {
 const clip = (s: string, n = 1800) => (s.length > n ? `${s.slice(0, n)}\n…` : s);
 
 function StatusNote({ s }: { s: Step }) {
-  if (s.status === "ok") return null;
+  if (s.status === "ok" || s.status === "narrowed" || s.status === "all_tools") return null;
   const tone = ["denied", "error", "rejected", "still_wrong"].includes(s.status) ? "text-fox" : "text-ink-muted";
   const words: Record<string, string> = {
     pending: "waited for your approval",

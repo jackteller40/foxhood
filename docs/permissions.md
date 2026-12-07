@@ -24,6 +24,12 @@ changed without touching code.
 A per-run budget of 40 main-agent tool calls is also enforced; calls over budget are denied. Separately,
 the graph stops after 15 rounds of tool calls (`MAX_TOOL_ROUNDS` in `agent/graph.py`) and answers with what it has.
 
+## Tool routing is not a permission
+Before the first model call, the Jev tool router (`agent/tool_router.py`) may hide tool groups the question
+doesn't seem to need, to save tokens. That only changes which tools the model is shown. Every call the
+model makes still goes through the gate above, and the router falls back to showing every tool when it has
+no key, errors, takes over 3 seconds, or the question is very short. Morning briefs skip it.
+
 ## How approval works
 The `approval` node calls LangGraph's `interrupt()`. The run's state is saved by the Postgres
 checkpointer (`agent/checkpoint.py`, every blob AES-GCM encrypted with the app's data keys) and the run

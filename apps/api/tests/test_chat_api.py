@@ -153,8 +153,8 @@ async def test_trace_of_your_own_run(client, signed_in, script):
     trace = (await client.get(f"/runs/{ask['run_id']}/trace", headers=headers)).json()
     assert trace["status"] == "paused"
     kinds = [s["kind"] for s in trace["steps"]]
-    assert kinds[0] == "llm" and "permission" in kinds
-    model_step = trace["steps"][0]
+    assert kinds[:2] == ["router", "llm"] and "permission" in kinds   # the Jev tool router runs first
+    model_step = trace["steps"][1]
     assert model_step["summary"] == "Decided to call remember" and model_step["input"] is None
     perm = next(s for s in trace["steps"] if s["kind"] == "permission")
     assert perm["name"] == "remember" and perm["status"] == "pending"

@@ -39,6 +39,7 @@ flowchart TB
 
   subgraph agent["Agent (LangGraph)"]
     direction LR
+    router["Tool router (Jev)<br/>keeps only the tool groups<br/>the question needs"] --> llm
     llm["Claude Haiku<br/>picks the next step"] --> gate["Permission gate<br/>allow / ask / deny"]
     gate --> approval["Approval pause<br/>user says yes or no"]
     approval --> tools["Tools"]
@@ -52,6 +53,7 @@ flowchart TB
   tools --> news["News analyst subagent"]
   tools --> mcp["MCP server: FRED macro data"]
   tools --> skills["Skills: brief playbooks"]
+  router -.->|"the user's words only"| jev[("TypeSafe API<br/>Jev classifier")]
   data --> providers[("Tiingo, Finnhub")]
   api --> brokers[("SnapTrade<br/>read-only brokerages")]
   api --> plaid[("Plaid<br/>banks and cards")]
@@ -73,6 +75,7 @@ that passes CI is built and deployed by GitHub Actions, using Workload Identity 
 | Subagent | News analyst with its own prompt, tools and loop, returning validated structured output (`agent/subagents/news_analyst.py`) |
 | Skills | Brief and deep-dive procedures in `skills/*/SKILL.md`, loaded on demand |
 | MCP | FastMCP server for FRED economic data (`mcp_servers/macro_server.py`) via `langchain-mcp-adapters` |
+| Tool routing | Before the first step, Jev (TypeSafe's classification model) answers one yes/no per tool group about the user's question, and the model is shown only the likely groups plus a small core; it falls back to every tool on any doubt (`agent/tool_router.py`) |
 | Faithfulness | The what-if simulator returns direction words with its numbers (`portfolio/whatif.py`), and a final check rewrites an answer once if it states a direction the simulator contradicts (`agent/direction_check.py`). Both can be switched off for ablations (`agent/features.py`) |
 | Permissions | Allow / ask / deny policy (`config/permissions.yaml`, `agent/permissions.py`), enforced before any tool runs. Trading is denied outright. See `docs/permissions.md` |
 | Memory | Saved notes the agent can recall, plus conversation history in an encrypted Postgres checkpointer (`agent/checkpoint.py`) |
@@ -101,11 +104,27 @@ uv run python -m evals                      # the 20-case suite
 uv run python -m evals --all                # all 37
 uv run python -m evals --money              # just the banking cases
 uv run python -m evals --variant=baseline --repeat=10 direction   # ablation: safeguards off, 10 runs each
+uv run python -m evals --all --variant=norouter --repeat=3        # same suite with the Jev tool router off
 ```
 Results (answers, checks, redacted traces) are written to `evals/results/`. In the ablation, with the
 simulator's comparisons on, the model stated the return's direction in 10 of 10 long answers, versus 0 of 10
 without (it gave the numbers only). No run in either variant stated a direction backwards. Latest full run:
-108 of 111 passed (37 cases, 3 runs each); all 3 misses were grader false negatives, since fixed.
+109 of 111 passed (37 cases, 3 runs each, Jev router on). One miss batched a 10-step task into 5 tool
+rounds where the check expects 6; the other gave a long answer's numbers without saying "higher". Nothing
+was stated wrong.
+
+Tool router, same suite with it on and off (`--variant=norouter`):
+
+| 37 cases × 3 runs | Router off | Router on |
+|---|---|---|
+| Passed | 111/111 | 109/111 (neither miss needed a hidden tool) |
+| Input tokens per answer, median | 11,415 | 7,728 (−32%) |
+| Input tokens, whole run | 1.48 M | 1.14 M (−23%) |
+| Claude cost, whole run | $0.204 | $0.166 (−19%) |
+| Time per answer, median | 3.8 s | 3.9 s (the router call takes about 66 ms) |
+
+The router narrowed all 111 runs, hiding a median of 6 of the 15 tools (18 with banking). Short questions
+save the most (30–55%); long tasks save 13–24%, since their history outweighs the tool definitions.
 
 ## Security and privacy
 - **Invite only.** Sign-in is checked against the invite list on every request, and each email is bound to
@@ -123,6 +142,9 @@ without (it gave the numbers only). No run in either variant stated a direction 
 - **Limits.** 60 requests a minute per user, daily AI spending caps, security headers, no API docs in
   production, and no third-party tracing of user data in production.
 - **Backups.** Nightly `pg_dump` to a private bucket, deleted after 30 days; restores are tested.
+- **Tool routing sees only the question.** Jev gets the user's current question and up to 3 earlier ones,
+  never holdings, notes, bank data or answers. Hiding a tool from the model doesn't change permissions:
+  the gate still checks every call.
 - What's shared with which service is on the [privacy page](https://foxhood.app/privacy).
 
 ## Data sources
@@ -162,6 +184,7 @@ pnpm dev                        # http://localhost:3000
 | `RESEND_API_KEY` | resend.com (optional; without it no email is sent) |
 | `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CONSUMER_KEY` | dashboard.snaptrade.com (optional; brokerage connections) |
 | `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` | dashboard.plaid.com (optional; use `PLAID_ENV=sandbox` locally) |
+| `TYPESAFE_API_KEY` | TypeSafe (optional; without it the tool router is off and the model sees every tool) |
 
 Other admin commands:
 ```bash
@@ -172,7 +195,7 @@ uv run python -m jobs briefs                                  # or: alerts, brok
 
 ## Tests
 ```bash
-cd apps/api && uv run ruff check . && uv run pytest -q      # 189 tests, fake market data, no network
+cd apps/api && uv run ruff check . && uv run pytest -q      # 201 tests, fake market data, no network
 cd apps/web && pnpm lint && pnpm build
 ```
 CI runs both on every push, against a real Postgres. Manual checks against the real services are in
@@ -180,7 +203,7 @@ CI runs both on every push, against a real Postgres. Manual checks against the r
 
 ## Deploying your own
 `infra/setup.sh` (registry, service accounts, secrets), `infra/snaptrade-secrets.sh` and
-`infra/plaid-secrets.sh` (account connections), `infra/deploy.sh` (build, migrate, deploy),
+`infra/plaid-secrets.sh` (account connections), `infra/typesafe-secret.sh` (tool router), `infra/deploy.sh` (build, migrate, deploy),
 `infra/github-setup.sh` (deploys from GitHub Actions), `infra/scheduler.sh` and `infra/backup-setup.sh`.
 `infra/prod.sh` runs admin commands against production. Roughly $5 a month plus Claude usage, which the
 daily caps keep under $15.

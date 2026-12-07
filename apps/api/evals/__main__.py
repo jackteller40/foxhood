@@ -247,6 +247,10 @@ async def run_case(case, uid, truth, sem):
                 "pending": result.pending, "run_id": result.run_id, "rounds": run.rounds(),
                 "direction_check": [{"status": e["status"], **(e.get("output") or {})} for e in events
                                     if e["event_type"] == "check"],
+                "router": next(({"status": e["status"], **(e.get("output") or {})} for e in events
+                                if e["event_type"] == "router"), None),
+                "input_tokens": sum(int(((e.get("output") or {}).get("usage") or {}).get("input_tokens") or 0)
+                                    for e in events if e["event_type"] == "llm"),
                 "trace": _compact_trace(events)}
 
 
@@ -280,6 +284,7 @@ def print_spec(cases) -> None:
 
 VARIANTS = {   # the answer-faithfulness safeguards on (1) or off (0), for the ablation
     "full": {"WHATIF_COMPARISONS": "1", "DIRECTION_CHECK": "1"},
+    "norouter": {"WHATIF_COMPARISONS": "1", "DIRECTION_CHECK": "1", "TOOL_ROUTER": "0"},   # Jev tool router off
     "baseline": {"WHATIF_COMPARISONS": "0", "DIRECTION_CHECK": "0"},
     "comparisons": {"WHATIF_COMPARISONS": "1", "DIRECTION_CHECK": "0"},
     "check": {"WHATIF_COMPARISONS": "0", "DIRECTION_CHECK": "1"},

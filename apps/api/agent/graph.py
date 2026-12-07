@@ -1,9 +1,11 @@
 """The main agent loop as an explicit LangGraph StateGraph.
 
 With a policy (main agent):
-    START -> agent --(tool calls)--> gate --(any "ask")--> approval (interrupt) --> tools -> agent
+    START -> route -> agent --(tool calls)--> gate --(any "ask")--> approval (interrupt) --> tools -> agent
                                           \\--(none)------------------------------> tools -> agent
           agent --(final answer)--> check --> END
+    `route` asks Jev (agent/tool_router.py) which tool groups this question needs; the model is shown only
+    those plus a small core, and every tool once it loads a skill or if the router can't decide.
     `check` compares the answer with this turn's what-if results (agent/direction_check.py); if a
     direction is stated backwards it asks the model for one rewrite, which replaces the answer.
 Without a policy (subagents): agent -> tools -> agent ... -> END
@@ -20,7 +22,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.types import interrupt
 
-from agent import direction_check, features
+from agent import direction_check, features, tool_router
 from agent.permissions import Decision, Policy
 from agent.prompts import BUDGET_NOTE
 from agent.tracing import content_to_text, emit_live, record_event
@@ -35,6 +37,7 @@ class AgentState(TypedDict, total=False):
     gate: list[dict]      # policy decision for each pending tool call
     approvals: dict       # tool_call_id -> {"approved": bool, "by": str, "note": str}
     checked: bool         # the direction check already asked for its one rewrite this turn
+    allowed_tools: list[str] | None   # this turn's tool names from the router; None = all
 
 
 def final_text(messages: list) -> str:
@@ -55,15 +58,44 @@ def _log_permission(entry: dict, status: str, extra: dict | None = None) -> None
                  output={"reason": entry["reason"], **(extra or {})})
 
 
+def _turn_start(messages: list) -> int:
+    """Index of this turn's question (the last human message)."""
+    for i in range(len(messages) - 1, -1, -1):
+        if isinstance(messages[i], HumanMessage):
+            return i
+    return 0
+
+
 def build_graph(model, tools: list, system_prompt: str, max_tool_rounds: int = MAX_TOOL_ROUNDS,
-                policy: Policy | None = None, checkpointer=None):
+                policy: Policy | None = None, checkpointer=None, route_tools: bool = True):
     model_with_tools = model.bind_tools(tools)
     tools_by_name = {t.name: t for t in tools}
+
+    async def route_node(state: AgentState, config: RunnableConfig) -> dict:
+        if not route_tools:
+            return {"allowed_tools": None}
+        said = [content_to_text(m.content) for m in state["messages"] if isinstance(m, HumanMessage)]
+        r = await tool_router.choose(said, set(tools_by_name))
+        record_event("router", "tool_router", status="narrowed" if r.allowed is not None else "all_tools",
+                     input={"question": said[-1][:400] if said else ""},
+                     output={"reason": r.reason, "scores": r.scores, "ms": r.ms, "input_tokens": r.input_tokens,
+                             "offered": sorted(r.allowed) if r.allowed is not None else "all",
+                             "hidden": sorted(set(tools_by_name) - r.allowed) if r.allowed is not None else []})
+        return {"allowed_tools": sorted(r.allowed) if r.allowed is not None else None}
+
+    def _bound(state: AgentState):
+        allowed = state.get("allowed_tools")
+        if not allowed:
+            return model_with_tools
+        turn = state["messages"][_turn_start(state["messages"]):]
+        if any(c["name"] == "load_skill" for m in turn if isinstance(m, AIMessage) for c in m.tool_calls):
+            return model_with_tools        # playbooks call for many tools: widen to all once a skill loads
+        return model.bind_tools([t for t in tools if t.name in set(allowed)])
 
     async def agent_node(state: AgentState, config: RunnableConfig) -> dict:
         over_budget = state.get("tool_rounds", 0) >= max_tool_rounds
         prompt = system_prompt + (BUDGET_NOTE if over_budget else "")
-        response = await model_with_tools.ainvoke([SystemMessage(prompt), *state["messages"]], config)
+        response = await _bound(state).ainvoke([SystemMessage(prompt), *state["messages"]], config)
         return {"messages": [response]}
 
     async def gate_node(state: AgentState, config: RunnableConfig) -> dict:
@@ -164,7 +196,12 @@ def build_graph(model, tools: list, system_prompt: str, max_tool_rounds: int = M
     g = StateGraph(AgentState)
     g.add_node("agent", agent_node)
     g.add_node("tools", tools_node)
-    g.add_edge(START, "agent")
+    if policy is not None:
+        g.add_node("route", route_node)
+        g.add_edge(START, "route")
+        g.add_edge("route", "agent")
+    else:
+        g.add_edge(START, "agent")
     if policy is not None:
         g.add_node("gate", gate_node)
         g.add_node("approval", approval_node)

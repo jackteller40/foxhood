@@ -163,7 +163,8 @@ async def list_briefs(repo: RepoDep, limit: int = 30) -> list[BriefOut]:
 
 # ---- traces: how one answer was produced (your own runs only) ----
 _STEP_KINDS = {"tool": "Tool", "mcp": "MCP tool", "subagent": "Subagent", "skill": "Skill", "memory": "Memory",
-               "permission": "Permission", "check": "Direction check", "error": "Error", "llm": "Model"}
+               "permission": "Permission", "check": "Direction check", "router": "Tool router (Jev)",
+               "error": "Error", "llm": "Model"}
 
 
 def _step(e: dict) -> dict:
@@ -176,6 +177,10 @@ def _step(e: dict) -> dict:
         step["summary"] = f"Decided to call {', '.join(calls)}" if calls else "Wrote the answer"
         step["tokens"] = (out.get("usage") or {}).get("total_tokens")
         step["input"] = None                      # the whole prompt; the steps around it already show what it saw
+    if e["event_type"] == "router" and isinstance(out, dict):
+        hidden = out.get("hidden") or []
+        step["summary"] = (f"{out.get('reason', '')}; hid {len(hidden)} tools the question didn't need"
+                           if hidden else out.get("reason", ""))
     return step
 
 

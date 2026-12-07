@@ -127,7 +127,8 @@ async def arun_agent(user_id: uuid.UUID, question: str | None = None, task: str 
             ]
             policy = Policy.load(unattended=task.startswith("brief"))
             graph = build_graph(model or make_model(), tools, build_system_prompt(profile, catalog_text(skills), money=owner),
-                                policy=policy, checkpointer=checkpointer)
+                                policy=policy, checkpointer=checkpointer,
+                                route_tools=not task.startswith("brief"))   # briefs run playbooks: every tool
             if resume is not None:
                 graph_input = Command(resume=resume)
             else:
