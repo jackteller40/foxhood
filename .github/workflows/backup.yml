@@ -32,7 +32,7 @@ jobs:
           URL="$(gcloud secrets versions access latest --secret=database-url)"
           echo "::add-mask::$URL"
           FILE="foxhood-$(date -u +%Y%m%d-%H%M).dump"
-          /usr/lib/postgresql/16/bin/pg_dump --format=custom --no-owner --no-privileges --file "$FILE" "$URL"
+          /usr/lib/postgresql/16/bin/pg_dump --format=custom --no-owner --no-privileges --exclude-table-data=market_cache --file "$FILE" "$URL"
           gcloud storage cp "$FILE" "${{ vars.GCP_BACKUP_BUCKET }}/$FILE"
           echo "Backed up $FILE ($(du -h "$FILE" | cut -f1))"
           rm -f "$FILE"
