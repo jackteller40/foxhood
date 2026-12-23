@@ -29,6 +29,7 @@ Economic releases today or tomorrow with times when known (FOMC decisions are 2:
 Earnings from holdings or watchlist reporting today or this week, with before/after market timing and the EPS estimate. Anything reported in the last 3 days: actual vs estimate in one line.
 ### News on your holdings
 Company-specific items only (relevance 1-3). If there's none, say so in one line.
+If the analyst says a report couldn't be confirmed, don't repeat or guess at its claim.
 ### Watchlist
 Only names with real news or a move above 2%.
 ### Risk reminders

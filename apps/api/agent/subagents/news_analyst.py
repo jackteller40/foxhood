@@ -37,7 +37,7 @@ NEWS_TTL_SECONDS = {"explain_move": 2 * 3600, "recent_news": 2 * 3600, "deep_div
 
 def _news_key(ticker: str, focus: str) -> str:
     """Shared across ALL users: ticker + focus + today's date (ET). No user data in it."""
-    return make_key("news_analysis.v1", ticker, focus, datetime.now(ET).date().isoformat())
+    return make_key("news_analysis.v2", ticker, focus, datetime.now(ET).date().isoformat())
 
 
 # ---------- output schema ----------
@@ -48,6 +48,8 @@ class TickerNews(BaseModel):
     relevance: int = Field(ge=0, le=3, description="0 = no company-specific news, 3 = major company event")
     explains_price_move: bool = Field(description="True only if the news plausibly explains the recent price move")
     key_headlines: list[Headline] = Field(default_factory=list, description="Up to 2, copied exactly from the evidence")
+    confirmed: bool = Field(description="True only if an article's own text states the main event in full. "
+                                        "False if it rests on a headline alone, or on a summary that is cut off")
 
 
 class Headline(BaseModel):
@@ -77,13 +79,31 @@ Rules:
 - Use only facts in tool results. Never invent headlines, numbers, or URLs.
 - If there is no company-specific news, say so: relevance 0, sentiment neutral.
 - ETFs and funds rarely have company news; that's expected.
+- Only report an event as fact if an article's summary states it in full. A headline alone, or a summary
+  marked summary_cut or ending mid-sentence, is not enough: say the report couldn't be confirmed and do
+  not repeat its claim (a downgrade, a CEO change, a lawsuit) as if it happened.
 When you are done researching, reply with a short plain-text finding for each ticker.
 - Forecasts, market-implied odds, and analyst targets are claims, not facts: attribute them to the
   article's source (e.g. "per Reuters, markets price ~80% odds of..."), never state them as established."""
 
 STRUCTURE_PROMPT ="""Convert the news analyst's findings into the required schema.
 One entry per requested ticker, in the order given. Be brief: summaries at most 2 sentences,
-at most 2 key headlines per ticker, copied verbatim (headline, source, url) from the EVIDENCE section."""
+at most 2 key headlines per ticker, copied verbatim (headline, source, url) from the EVIDENCE section.
+Set confirmed=false for a ticker whose main event the analyst could not confirm from an article's text."""
+
+SUMMARY_CHARS = 600
+UNCONFIRMED = ("A report from {source} couldn't be confirmed from the article text, so it is left out. "
+               "No confirmed company-specific news.")
+
+
+def withhold_unconfirmed(item: TickerNews) -> TickerNews:
+    """An unconfirmed item never reaches a brief or an answer as news: no claim, no headline, relevance 0.
+    The source is kept so the reader knows something was seen."""
+    if item.confirmed:
+        return item
+    source = next((h.source for h in item.key_headlines if h.source), None) or "one source"
+    return item.model_copy(update={"summary": UNCONFIRMED.format(source=source), "sentiment": "neutral",
+                                   "relevance": 0, "explains_price_move": False, "key_headlines": []})
 
 
 # ---------- the subagent's own tools ----------
@@ -94,7 +114,9 @@ def get_company_news(ticker: str, days: int = 3) -> str:
     URL, publish time, and a short summary."""
     items = news.get_company_news(ticker.strip().upper(), days=max(1, min(int(days), 14)), limit=8)
     for it in items:
-        it["summary"] = (it.get("summary") or "")[:300]
+        text = it.get("summary") or ""
+        it["summary"] = text[:SUMMARY_CHARS]
+        it["summary_cut"] = len(text) > SUMMARY_CHARS   # cut by us, so the analyst knows the text is partial
     return _dump({"ticker": ticker.upper(), "articles": items})
 
 
@@ -139,6 +161,7 @@ async def run_news_analyst(tickers: list[str], focus: str, config: RunnableConfi
                                 f"Analyst findings: {findings}")
     for t in report.tickers:
         t.key_headlines = t.key_headlines[:2]
+    report.tickers = [withhold_unconfirmed(t) for t in report.tickers]
     return report
 
 

@@ -23,6 +23,7 @@ Portfolio day change ($ and %) vs SPY's day change. Say plainly whether the user
 ### What moved and why
 Biggest movers with their day %. Use the news analyst's findings. If relevance is 0 or
 explains_price_move is false, write "no company-specific news" instead of guessing.
+Never repeat a report the analyst couldn't confirm.
 ### Watchlist
 1-2 lines on notable moves only. Skip the section if nothing moved more than 2%.
 ### Risk check
