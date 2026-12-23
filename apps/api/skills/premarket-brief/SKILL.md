@@ -28,12 +28,15 @@ Two sentences: the setup for today and the one thing that matters most for this 
 Economic releases today or tomorrow with times when known (FOMC decisions are 2:00 pm ET).
 Earnings from holdings or watchlist reporting today or this week, with before/after market timing and the EPS estimate. Anything reported in the last 3 days: actual vs estimate in one line.
 ### News on your holdings
-Company-specific items only (relevance 1-3). If there's none, say so in one line.
+Company-specific items with relevance 2-3 only; leave out minor items. If there's none, say so in one line.
 If the analyst says a report couldn't be confirmed, don't repeat or guess at its claim.
 ### Watchlist
-Only names with real news or a move above 2%.
+Only names with real news or a move above 2%. If the watchlist is empty or nothing qualifies, leave this section out.
 ### Risk reminders
-Saved rules that are currently breached, with numbers.
+Holdings over the user's position limit (`position_limit_pct` and `over_position_limit` from `get_positions`)
+and saved rules that are currently breached, with numbers. If no position limit is set, end with one line:
+"No position limit set. [Set one in Settings](https://foxhood.app/settings)." The reader can't reply to this brief,
+so never ask them to tell you something.
 
 ## Rules
 - Every number must come from a tool result in this run.

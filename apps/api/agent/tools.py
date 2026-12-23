@@ -143,13 +143,19 @@ def make_local_tools(user_id: uuid.UUID) -> list:
     async def get_positions() -> str:
         """Per-position detail for the current user's holdings: shares, average cost, price,
         market value, portfolio weight %, price return %, total return %, and today's move.
-        Use for questions about specific holdings, movers, or concentration."""
+        Also the position limit the user set in Settings (position_limit_pct, null if none) and which
+        holdings are over it. Use for questions about specific holdings, movers, or concentration."""
         _resolved, errors, positions = await _portfolio()
+        async with user_repo(user_id) as repo:
+            limit = (await repo.get_settings()).get("max_position_pct")
         if positions.empty:
-            return _dump({"positions": [], "lot_errors": errors})
+            return _dump({"positions": [], "lot_errors": errors, "position_limit_pct": limit})
         cols = ["ticker", "name", "sector", "lots", "shares", "avg_cost", "price", "market_value",
                 "weight_pct", "pnl_pct", "total_return_pct", "day_change_pct", "day_pnl"]
-        return _dump({"positions": positions[cols].to_dict(orient="records"), "lot_errors": errors})
+        rows = positions[cols].to_dict(orient="records")
+        over = [r["ticker"] for r in rows if limit is not None and (r["weight_pct"] or 0) > float(limit)]
+        return _dump({"positions": rows, "lot_errors": errors, "position_limit_pct": limit,
+                      "over_position_limit": over})
 
     @tool
     async def get_watchlist_snapshot() -> str:

@@ -27,7 +27,9 @@ Never repeat a report the analyst couldn't confirm.
 ### Watchlist
 1-2 lines on notable moves only. Skip the section if nothing moved more than 2%.
 ### Risk check
-Apply the user's saved rules (e.g. position limits) and say whether any are breached, with numbers.
+Apply the user's position limit (`position_limit_pct` and `over_position_limit` from `get_positions`) and saved
+rules, and say whether any are breached, with numbers. If no limit is set, say so in one line with a link:
+[Set one in Settings](https://foxhood.app/settings). Never ask the reader to reply.
 Note sector concentration if one sector is above 50%.
 ### Macro
 2-3 numbers that matter for THIS portfolio (rates for growth- or bond-heavy books, credit spreads

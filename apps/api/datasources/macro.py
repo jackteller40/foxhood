@@ -22,7 +22,9 @@ KEY_SERIES = {
     "VIXCLS": "VIX",
 }
 
-# Substring of FRED's release_name (lowercase) -> short label for the brief
+# Start of FRED's release_name (lowercase) -> short label for the brief. Matched at the start, not anywhere,
+# and never when the name mentions debt or a ratio: "...debt as percent of gross domestic product" is not GDP.
+RELEASE_EXCLUDE = ("debt", "ratio", "percent of")
 MAJOR_RELEASES = {
     "consumer price index": "CPI",
     "employment situation": "Jobs report",
@@ -109,6 +111,13 @@ def get_macro_snapshot() -> dict:
 
 
 @cached(ttl_seconds=6 * 3600)
+def _release_label(name: str) -> str | None:
+    low = name.strip().lower()
+    if any(word in low for word in RELEASE_EXCLUDE):
+        return None
+    return next((label for start, label in MAJOR_RELEASES.items() if low.startswith(start)), None)
+
+
 def get_upcoming_releases(days: int = 7) -> list[dict]:
     """Scheduled dates for market-moving US releases in the next `days` days."""
     start = date.today()
@@ -122,16 +131,15 @@ def get_upcoming_releases(days: int = 7) -> list[dict]:
     out, seen = [], set()
     for r in data.get("release_dates", []):
         name = r.get("release_name", "")
-        label = next((v for k, v in MAJOR_RELEASES.items() if k in name.lower()), None)
+        label = _release_label(name)
         if not label or (r["date"], label) in seen:
             continue
         seen.add((r["date"], label))
-        out.append({"date": r["date"], "weekday": date.fromisoformat(r["date"]).strftime("%A"),
-                    "event": label, "release_name": name})
+        out.append({"date": r["date"], "weekday": date.fromisoformat(r["date"]).strftime("%A"), "event": label})
 
     end = start + timedelta(days=days)
     for d in FOMC_DECISION_DATES:
         if start <= d <= end:
             out.append({"date": d.isoformat(), "weekday": d.strftime("%A"), "event": "FOMC rate decision",
-                        "release_name": "FOMC statement 2:00 pm ET, press conference 2:30 pm ET"})
+                        "time": "statement 2:00 pm ET, press conference 2:30 pm ET"})
     return sorted(out, key=lambda x: x["date"])
