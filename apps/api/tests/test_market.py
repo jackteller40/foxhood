@@ -63,6 +63,35 @@ def test_quote_uses_last_completed_close(fake):
     assert q["change"] == pytest.approx(2.0) and q["change_pct"] == pytest.approx(2.0 / 99.0 * 100)
 
 
+def _stamp(day, hour):
+    return int(datetime(day.year, day.month, day.day, hour, tzinfo=market.ET).timestamp())
+
+
+def test_quote_before_the_open_shows_the_prior_session(fake):
+    # 8:30 a.m.: Finnhub's price is still yesterday's close, and our history already has yesterday's bar.
+    today = datetime.now(market.ET).date()
+    yesterday, before = today - timedelta(days=1), today - timedelta(days=2)
+    fake["histories"]["SPY"] = [bar(before.isoformat(), 98.0), bar(yesterday.isoformat(), 100.0)]
+    fake["finnhub"].quotes["SPY"] = {"c": 100.0, "pc": 98.0, "t": _stamp(yesterday, 16)}
+    q = market.get_quote("SPY")
+    assert q["previous_close"] == 98.0                                # the day before yesterday, not yesterday
+    assert q["change_pct"] == pytest.approx(2.0 / 98.0 * 100)        # yesterday's real move, not 0%
+
+
+def test_quote_during_the_day_uses_yesterdays_close(fake):
+    today = datetime.now(market.ET).date()
+    fake["histories"]["SPY"] = [bar((today - timedelta(days=d)).isoformat(), 100.0 - d) for d in (2, 1)]
+    fake["finnhub"].quotes["SPY"] = {"c": 101.0, "pc": 99.0, "t": _stamp(today, 0)}
+    assert market.get_quote("SPY")["previous_close"] == 99.0
+
+
+def test_quote_with_a_bad_timestamp_falls_back_to_today(fake):
+    today = datetime.now(market.ET).date()
+    fake["histories"]["SPY"] = [bar((today - timedelta(days=1)).isoformat(), 99.0)]
+    fake["finnhub"].quotes["SPY"] = {"c": 101.0, "pc": 99.0, "t": "garbage"}
+    assert market.get_quote("SPY")["previous_close"] == 99.0
+
+
 def test_company_info_for_a_stock_and_an_etf(fake):
     aapl = market.get_company_info("aapl")
     assert aapl["name"] == "Apple Inc" and aapl["quote_type"] == "EQUITY" and aapl["sector"] == "Technology"

@@ -91,9 +91,23 @@ def _finnhub_quote(ticker: str) -> dict:
     return finnhub_client().quote(ticker)
 
 
+def _quote_session(q: dict, today_et: date) -> date:
+    """The trading day the quote's price belongs to (ET). Before the open, or on a weekend or holiday,
+    Finnhub's price is still the last session's close, so this is that earlier day, not today."""
+    try:
+        stamp = int(q.get("t") or 0)
+    except (TypeError, ValueError):
+        stamp = 0
+    if stamp <= 0:
+        return today_et
+    return min(datetime.fromtimestamp(stamp, ET).date(), today_et)
+
+
 def get_quote(ticker: str) -> dict:
-    """Latest price vs. the last completed daily close before today (ET). The reference close comes from
-    our own history, so day P&L lines up with the value-history chart."""
+    """Latest price vs. the close of the session before the quote's own session. During market hours that
+    is yesterday's close; before the open (the 8:30 brief) the price is yesterday's close, so it is compared
+    with the day before, giving the prior session's move instead of 0%. The reference close comes from our
+    own history, so day P&L lines up with the value-history chart."""
     t = ticker.strip().upper()
     q = _finnhub_quote(t)
     last = float(q.get("c") or 0)
@@ -101,8 +115,9 @@ def get_quote(ticker: str) -> dict:
         raise ValueError(f"No live quote for {t}. Check the ticker.")
 
     today_et = datetime.now(ET).date()
-    bars = get_price_history(t, start=today_et - timedelta(days=10))
-    prior = bars[bars.index < pd.Timestamp(today_et)]["Close"] if not bars.empty else pd.Series(dtype=float)
+    session = _quote_session(q, today_et)
+    bars = get_price_history(t, start=session - timedelta(days=10))
+    prior = bars[bars.index < pd.Timestamp(session)]["Close"] if not bars.empty else pd.Series(dtype=float)
     prev = float(prior.iloc[-1]) if not prior.empty else float(q.get("pc") or last)
     return {
         "ticker": t,
